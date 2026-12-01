@@ -33,22 +33,15 @@ Un `PATCH` conserva los campos omitidos. `null` vacía los campos opcionales que
 ## Publicación, concurrencia y patrones
 
 - Las transiciones permitidas son `EN_EDICION → ACTIVO`, `ACTIVO → INACTIVO` e `INACTIVO → ACTIVO`. La activación exige datos básicos completos, descripción, SKU válido, categoría referenciada, precio positivo, stock no negativo e imagen principal autorizada. El stock cero es válido y el producto se muestra agotado.
-- El servicio compara la referencia exacta de la imagen principal en PostgreSQL con la lista del backend `ADMIN_APPROVED_IMAGE_OBJECTS`. La referencia debe seguir `gs://<bucket>/catalogo/<SKU>/<objeto>.<ext>` y corresponder al SKU del producto. Una lista vacía bloquea las activaciones. La lista representa referencias públicas revisadas por el operador y queda fuera del frontend. La aplicación todavía carece de un flujo para cargar, asociar o aprobar imágenes. Los ocho productos recuperados siguen en edición.
+- La publicación exige una imagen principal gestionada, ligada al ID del producto, que exista en la generación registrada de Storage y tenga una atestación válida del backend. El flujo de la Fase 4B reemplaza la lista manual de referencias. Los ocho productos originales conservan su estado en edición.
 - Las operaciones de escritura comparten una transacción. Las ediciones bloquean la fila, comparan una versión opaca basada en el `xmin` de PostgreSQL y devuelven 409 si el formulario está obsoleto. La versión sirve para la edición interactiva dentro de una misma base. Después de una restauración se requiere recargar la ficha. Un bloqueo consultivo por nombre o SKU serializa las altas y cambios equivalentes a través de la API. Las restricciones PostgreSQL preservan la unicidad exacta y las referencias. Las escrituras SQL externas solo quedan sujetas a las restricciones actuales del esquema.
 - **Repository.** `admin.repository.js` concentra las proyecciones y las consultas parametrizadas. La lista cerrada de ordenamientos determina los fragmentos SQL y la conexión se inyecta. La combinación de una transacción y el repositorio acota el acceso a datos.
 - **Adapter.** `admin.adapter.js` transforma las filas a DTO de producto y categoría. Oculta referencias internas y metadatos de importación. El cliente React usa un adaptador HTTP sobre el cliente autenticado compartido.
 - **SOLID.** Rutas y middleware controlan HTTP y acceso, el controlador traduce la petición, Zod valida y el servicio aplica reglas de dominio. El servicio recibe el repositorio y la conexión, lo que permite probarlo con un destino aislado. La tabla de transiciones expresa las reglas actuales de State. Incorporar clases por estado tendría sentido si los estados adquirieran acciones y responsabilidades propias.
 
-## Integración posterior con Firebase Storage
+## Galería de productos
 
-Propuesta sujeta a aprobación, sin cambios de IAM ni de reglas en esta fase.
-
-1. Express verifica al administrador activo y valida una solicitud de carga vinculada al ID y SKU. Genera en el servidor una ruta provisional `catalogo-staging/<idProducto>/<uuid>` y entrega una autorización de corta duración para cargar un único objeto. El bucket y la clave se calculan en el servidor. Si se usan URLs firmadas de Cloud Storage, limita el método y la duración, evita que se registren en trazas y trata la URL como credencial temporal.
-2. Acepta JPEG, PNG y WebP con un máximo inicial de 5 MiB y hasta 4096 píxeles por lado. Verifica tamaño real, MIME declarado y firma del archivo. Decodifica y vuelve a generar la imagen para controlar contenido y metadatos. Conserva una autorización de uso identificable antes de aprobarla.
-3. Una confirmación idempotente verifica que existe el objeto esperado, su generación, tamaño y contenido. Tras aprobarlo, copia la versión inmutable a `catalogo/<SKU>/<uuid>.<ext>` y vincula referencia y orden en PostgreSQL mediante una transacción autorizada. La publicación puede proceder después de que la referencia aprobada sea legible en el canal público acordado.
-4. Reintenta confirmaciones sobre el mismo objeto. Caduca las cargas parciales. Si Storage confirma una copia pero PostgreSQL revierte, marca o limpia el objeto huérfano tras comprobar que otra transacción no lo vinculó. Si falla Storage, conserva la galería anterior. Usa identidades de servicio y permisos de bucket dedicados en esa fase.
-
-[URLs firmadas de Cloud Storage](https://docs.cloud.google.com/storage/docs/access-control/signed-urls) · [Validación en reglas de Firebase Storage](https://firebase.google.com/docs/storage/security/rules-conditions)
+Consulta [la arquitectura, el contrato y las instrucciones de Storage](../imagenes/README.md). Esta integración está deshabilitada hasta configurar el bucket y su clave de validación.
 
 ## Verificación local
 

@@ -346,3 +346,7 @@ Se restauró el respaldo completo en una instancia PostgreSQL 16.15 aislada. Coi
 ## Panel administrativo · Fase 4A
 
 El panel unificado gestiona productos y categorías mediante la API de PostgreSQL. Para los contratos, controles de acceso, pruebas locales y el diseño de imágenes, consulta [Administración del catálogo](src/modules/admin/README.md).
+
+## Galería de imágenes · Fase 4B
+
+El panel administrativo carga, previsualiza, ordena y desvincula imágenes mediante Express. Consulta el [diagnóstico de Storage, contrato de la API y procedimiento de prueba](src/modules/imagenes/README.md).
