@@ -1,4 +1,4 @@
-﻿import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { AuthContext } from "./AuthContext";
 import { ToastContext } from "./ToastContext";
 import { ProductContext } from "./ProductContext";
@@ -45,16 +45,18 @@ export const CartProvider = ({ children }) => {
   );
 
   const [cart, setCart] = useState(() => readCartFromStorage(storageKey));
-  const previousStorageKey = useRef(storageKey);
+  const [loadedKey, setLoadedKey] = useState(storageKey);
+  const currentCart = loadedKey === storageKey ? cart : [];
 
   useEffect(() => {
-    if (previousStorageKey.current !== storageKey) {
+    if (loadedKey !== storageKey) {
       setCart(readCartFromStorage(storageKey));
-      previousStorageKey.current = storageKey;
+      setLoadedKey(storageKey);
     }
-  }, [storageKey]);
+  }, [loadedKey, storageKey]);
 
   useEffect(() => {
+    if (loadedKey !== storageKey) return;
     const payload = JSON.stringify(cart);
     try {
       localStorage.setItem(storageKey, payload);
@@ -66,7 +68,7 @@ export const CartProvider = ({ children }) => {
     } catch {
       /* ignore */
     }
-  }, [cart, storageKey]);
+  }, [cart, loadedKey, storageKey]);
 
   const addToCart = (product) => {
     if (!product) return;
@@ -97,7 +99,7 @@ export const CartProvider = ({ children }) => {
     });
   };
 
-  const cartCount = cart.reduce((acc, item) => acc + item.cantidad, 0);
+  const cartCount = currentCart.reduce((acc, item) => acc + item.cantidad, 0);
 
   const removeFromCart = (id) => {
     setCart((prevCart) => {
@@ -127,7 +129,7 @@ export const CartProvider = ({ children }) => {
 
   return (
     <CartContext.Provider
-      value={{ cart, addToCart, cartCount, removeFromCart, updateQuantity, clearCart }}
+      value={{ cart: currentCart, addToCart, cartCount, removeFromCart, updateQuantity, clearCart }}
     >
       {children}
     </CartContext.Provider>

@@ -1,153 +1,198 @@
-import React, { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useEffect, useRef, useState } from "react";
 import { auth } from "../firebase/firebaseConfig";
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reload,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   updateProfile,
 } from "firebase/auth";
+import { loadProfile, patchProfile, profileErrorMessage } from "../services/api/profile.js";
 
 // eslint-disable-next-line react-refresh/only-export-components -- The context and its provider belong together.
 export const AuthContext = createContext();
 
+const initialSession = { status: "loading" };
 const profileKey = (uid) => `unishop-profile-${uid}`;
 
-const readSavedProfile = (uid) => {
+function deliveryFields(value = {}) {
+  return Object.fromEntries(
+    ["nombre", "direccion", "ciudad", "telefono"]
+      .filter((key) => typeof value?.[key] === "string")
+      .map((key) => [key, value[key]]),
+  );
+}
+
+function readLocalProfile(uid) {
   try {
-    return JSON.parse(localStorage.getItem(profileKey(uid)) || "{}");
+    const saved = JSON.parse(localStorage.getItem(profileKey(uid)) || "{}");
+    return {
+      defaultAddress: deliveryFields(saved?.defaultAddress),
+      lastOrderAt: typeof saved?.lastOrderAt === "string" ? saved.lastOrderAt : undefined,
+    };
   } catch {
     return {};
   }
-};
+}
 
-const authErrorMessage = (error) => {
-  const messages = {
-    "auth/invalid-email": "El correo electrónico no es válido.",
-    "auth/user-not-found": "No existe una cuenta con ese correo electrónico.",
-    "auth/wrong-password": "La contraseña no es correcta.",
-    "auth/invalid-credential": "El correo o la contraseña no son correctos.",
-    "auth/email-already-in-use": "Ya existe una cuenta con ese correo electrónico.",
-    "auth/weak-password": "La contraseña debe tener al menos 6 caracteres.",
-    "auth/too-many-requests": "Hubo demasiados intentos. Espera un momento e inténtalo de nuevo.",
-    "auth/network-request-failed": "No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.",
-  };
-  return messages[error?.code] || "No se pudo completar la solicitud. Inténtalo de nuevo.";
-};
+function saveLocalProfile(uid, local) {
+  try {
+    localStorage.setItem(profileKey(uid), JSON.stringify(local));
+  } catch {
+    // Los datos de envío siguen disponibles en memoria.
+  }
+}
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [session, setSession] = useState(initialSession);
+  const pending = useRef(null);
+
+  const confirmProfile = useCallback((firebaseUser, { checkEmail = false, name } = {}) => {
+    if (pending.current?.user === firebaseUser) return pending.current.promise;
+    pending.current?.controller.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    const isCurrent = () => !signal.aborted && auth.currentUser === firebaseUser;
+    setSession({ status: "loading", firebaseUser });
+
+    const promise = Promise.resolve().then(async () => {
+      try {
+        if (checkEmail) await reload(firebaseUser);
+        if (!isCurrent()) return;
+        if (!firebaseUser.emailVerified) {
+          setSession({ status: "unverified", firebaseUser });
+          return;
+        }
+        const profile = await loadProfile(firebaseUser, { signal, forceRefresh: checkEmail, name });
+        if (!isCurrent()) return;
+        const local = readLocalProfile(firebaseUser.uid);
+        saveLocalProfile(firebaseUser.uid, local);
+        setSession({ status: "ready", firebaseUser, profile, local });
+      } catch (error) {
+        if (!isCurrent()) return;
+        const status = error.code === "VERIFIED_EMAIL_REQUIRED" ? "unverified" : "error";
+        setSession({ status, firebaseUser, code: error.code, message: profileErrorMessage(error) });
+      } finally {
+        if (pending.current?.controller === controller) pending.current = null;
+      }
+    });
+    pending.current = { user: firebaseUser, controller, promise };
+    return promise;
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!active) return;
-      setLoading(true);
-      if (!firebaseUser) {
-        setUser(null);
-        setIsAdmin(false);
-        try { localStorage.removeItem("usuario"); } catch { /* La sesión de Firebase sigue siendo la fuente de verdad. */ }
-        if (active) setLoading(false);
-        return;
+    try { localStorage.removeItem("usuario"); } catch { /* El navegador puede bloquear el acceso. */ }
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        void confirmProfile(firebaseUser);
+      } else {
+        pending.current?.controller.abort();
+        pending.current = null;
+        setSession({ status: "anonymous" });
       }
-
-      const saved = readSavedProfile(firebaseUser.uid);
-      const payload = {
-        ...saved,
-        uid: firebaseUser.uid,
-        email: firebaseUser.email,
-        displayName: firebaseUser.displayName || saved.displayName || firebaseUser.email?.split("@")[0] || "",
-        photoURL: firebaseUser.photoURL || null,
-        provider: firebaseUser.providerData?.[0]?.providerId || "password",
-      };
-      setUser(payload);
-      try {
-        localStorage.setItem("usuario", JSON.stringify(payload));
-        localStorage.setItem(profileKey(firebaseUser.uid), JSON.stringify(payload));
-      } catch {
-        // La autenticación sigue activa aunque el navegador no permita guardar el perfil extendido.
-      }
-
-      const configuredAdminEmail = (import.meta.env.VITE_ADMIN_EMAIL || "").trim().toLowerCase();
-      try {
-        const token = await firebaseUser.getIdTokenResult();
-        if (active) {
-          setIsAdmin(token.claims.admin === true || (!!configuredAdminEmail && firebaseUser.email?.toLowerCase() === configuredAdminEmail));
-        }
-      } catch {
-        if (active) setIsAdmin(!!configuredAdminEmail && firebaseUser.email?.toLowerCase() === configuredAdminEmail);
-      }
-      if (active) setLoading(false);
     });
-
     return () => {
-      active = false;
       unsubscribe();
+      pending.current?.controller.abort();
+      pending.current = null;
     };
-  }, []);
+  }, [confirmProfile]);
 
   const register = useCallback(async (email, password, displayName) => {
-    const credential = await createUserWithEmailAndPassword(auth, email, password);
-    if (displayName) {
-      try { await updateProfile(credential.user, { displayName }); } catch { /* El registro de la cuenta sigue siendo válido. */ }
+    const { user } = await createUserWithEmailAndPassword(auth, email, password);
+    try {
+      if (displayName) await updateProfile(user, { displayName });
+    } finally {
+      await sendEmailVerification(user);
     }
-    return credential.user;
   }, []);
 
-  const login = useCallback(async (email, password) => {
-    const credential = await signInWithEmailAndPassword(auth, email, password);
-    return credential.user;
-  }, []);
-
-  const loginWithGoogle = useCallback(async () => {
-    const result = await signInWithPopup(auth, new GoogleAuthProvider());
-    return result.user;
-  }, []);
-
+  const login = useCallback((email, password) => signInWithEmailAndPassword(auth, email, password), []);
+  const loginWithGoogle = useCallback(() => signInWithPopup(auth, new GoogleAuthProvider()), []);
   const logout = useCallback(() => signOut(auth), []);
+  const resendVerification = useCallback(async () => {
+    if (auth.currentUser) await sendEmailVerification(auth.currentUser);
+  }, []);
+  const retryProfile = useCallback((options) => {
+    if (auth.currentUser) return confirmProfile(auth.currentUser, options);
+  }, [confirmProfile]);
 
   const updateUserProfile = useCallback(async (updates) => {
-    const firebaseUser = auth.currentUser;
-    if (!firebaseUser) throw new Error("Debes iniciar sesión para actualizar tu perfil.");
-    if (updates.displayName && updates.displayName !== firebaseUser.displayName) {
-      await updateProfile(firebaseUser, { displayName: updates.displayName });
+    const { firebaseUser, local, profile } = session;
+    if (session.status !== "ready" || firebaseUser !== auth.currentUser) {
+      throw new Error("Confirma tu sesión para actualizar el perfil.");
     }
-    const nextUser = { ...user, ...updates, uid: firebaseUser.uid, email: firebaseUser.email };
-    setUser(nextUser);
-    try {
-      localStorage.setItem("usuario", JSON.stringify(nextUser));
-      localStorage.setItem(profileKey(firebaseUser.uid), JSON.stringify(nextUser));
-    } catch {
-      // Los datos extendidos quedan en memoria si no se puede usar localStorage.
+    const body = {};
+    if (typeof updates.displayName === "string") body.nombre_completo = updates.displayName.trim();
+    if (Object.hasOwn(updates, "telefono")) body.telefono = updates.telefono?.trim() || null;
+
+    let updated = profile;
+    if (Object.keys(body).length) {
+      try {
+        updated = await patchProfile(firebaseUser, body);
+      } catch (error) {
+        const message = profileErrorMessage(error);
+        if ([401, 403].includes(error.status) && firebaseUser === auth.currentUser) {
+          setSession({ status: "error", firebaseUser, code: error.code, message });
+        }
+        throw new Error(message);
+      }
     }
-    return nextUser;
-  }, [user]);
+    if (firebaseUser !== auth.currentUser) return;
+    const nextLocal = {
+      ...local,
+      ...(updates.defaultAddress && { defaultAddress: deliveryFields(updates.defaultAddress) }),
+      ...(typeof updates.lastOrderAt === "string" && { lastOrderAt: updates.lastOrderAt }),
+    };
+    saveLocalProfile(firebaseUser.uid, nextLocal);
+    setSession((current) => current.status === "ready" && current.firebaseUser === firebaseUser
+      ? { ...current, profile: updated, local: nextLocal } : current);
+  }, [session]);
 
   const resetPassword = useCallback(async (email) => {
     try {
       await sendPasswordResetEmail(auth, email.trim());
     } catch (error) {
-      throw new Error(authErrorMessage(error));
+      if (error.code === "auth/invalid-email") throw new Error("El correo electrónico no es válido.");
+      throw new Error(profileErrorMessage(error));
     }
   }, []);
 
-  const value = useMemo(() => ({
+  const { firebaseUser, profile } = session;
+  const user = session.status === "ready" && firebaseUser === auth.currentUser ? {
+    ...session.local,
+    uid: firebaseUser.uid,
+    email: profile.email,
+    displayName: profile.nombre_completo,
+    telefono: profile.telefono,
+    role: profile.rol,
+    photoURL: firebaseUser.photoURL || null,
+    provider: firebaseUser.providerData?.[0]?.providerId || "password",
+    lastLogin: firebaseUser.metadata.lastSignInTime,
+  } : null;
+
+  const value = {
     user,
     isAuthenticated: Boolean(user),
-    isAdmin,
-    loading,
+    isAdmin: user?.role === "ADMINISTRADOR",
+    loading: session.status === "loading",
+    sessionStatus: session.status,
+    sessionMessage: session.message,
+    sessionCode: session.code,
     register,
     login,
     loginWithGoogle,
     logout,
+    retryProfile,
+    resendVerification,
     updateUserProfile,
     resetPassword,
-  }), [user, isAdmin, loading, register, login, loginWithGoogle, logout, updateUserProfile, resetPassword]);
+  };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

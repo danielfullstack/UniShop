@@ -1,12 +1,14 @@
 import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
+import AuthRecovery from "../components/AuthRecovery";
+import { profileErrorMessage } from "../services/api/profile.js";
 import AuthLayout from "../components/AuthLayout";
 import PasswordInput from "../components/PasswordInput";
 import "./Auth.css";
 
 function LoginForm({ mode = "login", audience = "user" }) {
-  const { user, isAdmin, login, register, loginWithGoogle } = useContext(AuthContext);
+  const { user, isAdmin, loading, sessionStatus, login, register, loginWithGoogle } = useContext(AuthContext);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,8 +21,9 @@ function LoginForm({ mode = "login", audience = "user" }) {
 
   useEffect(() => {
     if (!user) return;
-    if (isAdmin) navigate("/admin", { replace: true });
-    else if (!isAdminLogin) navigate(location.state?.from || "/", { replace: true });
+    const from = location.state?.from;
+    const safeFrom = typeof from === "string" && /^\/(?![/\\])/.test(from) && !from.includes("\\") ? from : null;
+    navigate(safeFrom || (isAdminLogin || isAdmin ? "/admin" : "/"), { replace: true });
   }, [user, isAdmin, isAdminLogin, location.state, navigate]);
 
   const handleSubmit = async (event) => {
@@ -35,7 +38,6 @@ function LoginForm({ mode = "login", audience = "user" }) {
     try {
       if (isRegister) await register(normalizedEmail, password, name.trim());
       else await login(normalizedEmail, password);
-      navigate(isAdminLogin ? "/admin" : location.state?.from || "/", { replace: true });
     } catch (authError) {
       const messages = {
         "auth/invalid-email": "El correo electrónico no es válido.",
@@ -47,7 +49,7 @@ function LoginForm({ mode = "login", audience = "user" }) {
         "auth/too-many-requests": "Hubo demasiados intentos. Espera un momento e inténtalo de nuevo.",
         "auth/network-request-failed": "No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.",
       };
-      setError(messages[authError?.code] || "No se pudo completar el acceso. Inténtalo de nuevo.");
+      setError(messages[authError?.code] || profileErrorMessage(authError));
     } finally {
       setSubmitting(false);
     }
@@ -58,7 +60,6 @@ function LoginForm({ mode = "login", audience = "user" }) {
     setSubmitting(true);
     try {
       await loginWithGoogle();
-      navigate(isAdminLogin ? "/admin" : location.state?.from || "/", { replace: true });
     } catch (authError) {
       setError(authError?.code === "auth/popup-closed-by-user"
         ? "Se cerró la ventana de Google antes de completar el acceso."
@@ -67,6 +68,9 @@ function LoginForm({ mode = "login", audience = "user" }) {
       setSubmitting(false);
     }
   };
+
+  if (loading || user) return <div className="route-loading" role="status">Cargando sesión…</div>;
+  if (sessionStatus === "unverified" || sessionStatus === "error") return <AuthRecovery formError={error} />;
 
   const title = isRegister
     ? "Crear cuenta"
@@ -87,7 +91,7 @@ function LoginForm({ mode = "login", audience = "user" }) {
         {isRegister && (
           <label className="auth-field">
             <span>Nombre</span>
-            <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
+            <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={150} required />
           </label>
         )}
         <label className="auth-field">

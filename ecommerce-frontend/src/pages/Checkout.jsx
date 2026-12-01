@@ -44,7 +44,7 @@ function Checkout() {
       nombre: defaultAddress.nombre || user.displayName || "",
       direccion: defaultAddress.direccion || "",
       ciudad: defaultAddress.ciudad || "",
-      telefono: defaultAddress.telefono || "",
+      telefono: defaultAddress.telefono || user.telefono || "",
     });
   }, [user, form]);
 

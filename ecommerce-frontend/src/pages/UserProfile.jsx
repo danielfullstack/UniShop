@@ -17,6 +17,7 @@ const formatDate = (value) => {
 
 function UserProfile() {
   const { user, logout, updateUserProfile } = useContext(AuthContext);
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [profileForm, setProfileForm] = useState({
@@ -37,7 +38,7 @@ function UserProfile() {
       nombreEnvio: user.defaultAddress?.nombre || user.displayName || "",
       direccion: user.defaultAddress?.direccion || "",
       ciudad: user.defaultAddress?.ciudad || "",
-      telefono: user.defaultAddress?.telefono || "",
+      telefono: user.telefono || "",
     });
   }, [user]);
 
@@ -106,8 +107,10 @@ function UserProfile() {
 
   const handleSaveProfile = async (event) => {
     event.preventDefault();
+    setSaving(true);
     try {
       await updateUserProfile({
+        telefono: profileForm.telefono,
         displayName: profileForm.displayName.trim() || user.displayName || "",
         defaultAddress: {
           nombre:
@@ -122,6 +125,8 @@ function UserProfile() {
     } catch (error) {
       setFeedback(error.message || "No se pudo actualizar el perfil.");
       return;
+    } finally {
+      setSaving(false);
     }
     setTimeout(() => setFeedback(""), 3000);
   };
@@ -170,6 +175,7 @@ function UserProfile() {
               <input
                 type="text"
                 name="displayName"
+                maxLength={150}
                 value={profileForm.displayName}
                 onChange={handleProfileChange}
               />
@@ -206,12 +212,13 @@ function UserProfile() {
               <input
                 type="text"
                 name="telefono"
+                maxLength={15}
                 value={profileForm.telefono}
                 onChange={handleProfileChange}
               />
             </label>
-            <button type="submit" className="primary-button">
-              Guardar cambios
+            <button type="submit" className="primary-button" disabled={saving}>
+              {saving ? "Guardando…" : "Guardar cambios"}
             </button>
           </form>
         )}
