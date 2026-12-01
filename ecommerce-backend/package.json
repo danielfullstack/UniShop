@@ -10,7 +10,8 @@
     "start": "node --env-file-if-exists=.env src/server.js",
     "test": "node --test test/unit/*.test.js",
     "test:integration": "node --test test/integration/*.test.js",
-    "test:auth": "node --test test/auth/*.test.js"
+    "test:auth": "node --test test/auth/*.test.js",
+    "test:catalogo": "node --test test/catalogo/*.test.js"
   },
   "dependencies": {
     "cors": "^2.8.6",

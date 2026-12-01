@@ -5,6 +5,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
 import { healthRoutes } from './routes/health.routes.js';
 import { userRoutes } from './modules/usuarios/usuario.routes.js';
+import { catalogRoutes } from './modules/catalogo/catalogo.routes.js';
 import { log } from './shared/log.js';
 
 export function createApp({ database, corsOrigin, verifyToken, logger = log }) {
@@ -18,6 +19,7 @@ export function createApp({ database, corsOrigin, verifyToken, logger = log }) {
     app.use(express.json({ limit: '32kb', inflate: false }));
     app.use('/api/v1/health', healthRoutes(database));
     app.use('/api/v1', userRoutes(database, verifyToken));
+    app.use('/api/v1', catalogRoutes(database));
     app.use(notFound);
     app.use(errorHandler(logger));
     return app;

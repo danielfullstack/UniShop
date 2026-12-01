@@ -15,6 +15,11 @@ import Home from "./pages/Home";
 import PasswordReset from "./pages/PasswordReset";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
+import { experimentalCatalog } from "./config/catalog";
+
+function CatalogOnly() {
+  return <p className="route-loading" role="status">Catálogo experimental de solo lectura. Esta operación está deshabilitada.</p>;
+}
 
 function App() {
   useEffect(() => {
@@ -31,17 +36,17 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/productos" element={<Products />} />
-          <Route path="/favoritos" element={<Wishlist />} />
-          <Route path="/carrito" element={<Cart />} />
-          <Route path="/checkout" element={<Checkout />} />
+          <Route path="/favoritos" element={experimentalCatalog ? <CatalogOnly /> : <Wishlist />} />
+          <Route path="/carrito" element={experimentalCatalog ? <CatalogOnly /> : <Cart />} />
+          <Route path="/checkout" element={experimentalCatalog ? <CatalogOnly /> : <Checkout />} />
           <Route path="/login" element={<LoginForm />} />
           <Route path="/registro" element={<LoginForm mode="register" />} />
           <Route path="/recuperar-contrasena" element={<PasswordReset />} />
-          <Route path="/admin/login" element={<LoginForm audience="admin" />} />
+          <Route path="/admin/login" element={experimentalCatalog ? <CatalogOnly /> : <LoginForm audience="admin" />} />
           <Route path="/perfil" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
-          <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-          <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-          <Route path="/admin-fb" element={<AdminRoute><AdminDashboardFB /></AdminRoute>} />
+          <Route path="/admin" element={experimentalCatalog ? <CatalogOnly /> : <AdminRoute><AdminDashboard /></AdminRoute>} />
+          <Route path="/admin/dashboard" element={experimentalCatalog ? <CatalogOnly /> : <AdminRoute><AdminDashboard /></AdminRoute>} />
+          <Route path="/admin-fb" element={experimentalCatalog ? <CatalogOnly /> : <AdminRoute><AdminDashboardFB /></AdminRoute>} />
           <Route path="*" element={<h2>Página no encontrada</h2>} />
         </Routes>
       </main>

@@ -1,6 +1,7 @@
 import React, { useContext, useMemo } from "react";
 import { ProductContext } from "../context/ProductContext";
 import { formatPEN } from "../utils/formatPEN";
+import { experimentalCatalog } from "../config/catalog";
 import ProductCard from "./ProductCard";
 import "./ProductList.css";
 
@@ -8,6 +9,8 @@ function ProductList() {
   const {
     products,
     filteredProducts,
+    pagination,
+    setPage,
     filters,
     updateFilters,
     resetFilters,
@@ -17,7 +20,7 @@ function ProductList() {
     loading,
     error,
   } = useContext(ProductContext);
-  const resultsCount = filteredProducts.length;
+  const resultsCount = pagination?.total ?? filteredProducts.length;
 
   const hasActiveFilters = useMemo(
     () =>
@@ -84,7 +87,7 @@ function ProductList() {
             Buscar
             <input
               type="text"
-              placeholder="Nombre o categoria"
+              placeholder={experimentalCatalog ? "Nombre, marca o SKU" : "Nombre o categoría"}
               value={filters.searchTerm}
               onChange={(event) => updateFilters({ searchTerm: event.target.value })}
             />
@@ -119,6 +122,7 @@ function ProductList() {
             <input
               type="number"
               min="0"
+              step="0.01"
               placeholder="S/ 0"
               value={filters.minPrice}
               onChange={(event) => updateFilters({ minPrice: event.target.value })}
@@ -129,12 +133,25 @@ function ProductList() {
             <input
               type="number"
               min="0"
+              step="0.01"
               placeholder="S/ 0"
               value={filters.maxPrice}
               onChange={(event) => updateFilters({ maxPrice: event.target.value })}
             />
           </label>
         </div>
+
+        {experimentalCatalog && <div className="filter-row">
+          <label>
+            Orden
+            <select value={filters.order} onChange={(event) => updateFilters({ order: event.target.value })}>
+              <option value="recientes">Más recientes</option>
+              <option value="precio_asc">Menor precio</option>
+              <option value="precio_desc">Mayor precio</option>
+              <option value="nombre">Nombre</option>
+            </select>
+          </label>
+        </div>}
 
         {visibleTags.length > 0 && (
           <div className="tag-filter">
@@ -188,6 +205,15 @@ function ProductList() {
           ))}
         </div>
       ) : null}
+      {!loading && !error && pagination?.paginas > 1 && (
+        <nav className="active-filters" aria-label="Paginación de productos">
+          <button type="button" className="reset-filters" disabled={pagination.pagina <= 1}
+            onClick={() => setPage(pagination.pagina - 1)}>Anterior</button>
+          <span>Página {pagination.pagina} de {pagination.paginas}</span>
+          <button type="button" className="reset-filters" disabled={pagination.pagina >= pagination.paginas}
+            onClick={() => setPage(pagination.pagina + 1)}>Siguiente</button>
+        </nav>
+      )}
     </div>
   );
 }

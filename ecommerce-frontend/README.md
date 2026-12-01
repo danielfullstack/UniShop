@@ -51,3 +51,20 @@ Las direcciones de envío y el historial simulado continúan en el navegador. El
 ### Límite de la protección administrativa
 
 La protección de rutas de React mejora la navegación. Las escrituras que aún realiza el navegador se rigen por las reglas de Firebase de cada servicio. `AdminDashboard.jsx` usa `FirebaseProductRepository` para altas, cambios, borrados y stock. `AdminDashboardFB.jsx` usa Firestore directamente para altas, cambios y borrados, y Firebase Storage para cargar imágenes. El checkout anterior también conserva su ajuste de stock en Firestore. Revisa las reglas vigentes en un proyecto de pruebas antes de confiar en estos flujos y traslada la autorización de las escrituras comerciales al backend cuando se migre el catálogo. Esta fase conserva las reglas y los proveedores actuales.
+
+## Catálogo PostgreSQL experimental
+
+Inicia Express con su configuración habitual. Comprueba el catálogo público en `http://127.0.0.1:3000/api/v1/productos`. Si el destino es `unishop_dev`, verás los productos de prueba ya publicados en esa base. El modo experimental no requiere la propuesta 003.
+
+Desde esta carpeta, inicia Vite con la configuración explícita:
+
+```sh
+VITE_CATALOG_SOURCE=postgres VITE_API_URL=http://127.0.0.1:3000/api/v1 \
+  npm run dev -- --host localhost --strictPort
+```
+
+Abre `http://localhost:5173/productos`. Prueba la búsqueda por nombre, marca o SKU, los filtros, el orden, la paginación y una tarjeta con galería. En este modo, las rutas de carrito, favoritos, checkout y administración quedan bloqueadas. Si la API falla, se muestra el error y la aplicación no mezcla resultados de Firestore. Al retirar `VITE_CATALOG_SOURCE=postgres` y reiniciar Vite vuelves al modo habitual. Las compilaciones de producción conservan Firestore.
+
+Los IDs de Firestore todavía aparecen en el repositorio legado, tarjetas y modal, paneles administrativos, favoritos por cuenta, carritos locales, referencias del checkout y artículos de pedidos históricos. Las claves de React pueden usar cualquiera de las dos fuentes durante una vista, pero los datos persistidos y las escrituras requieren una correspondencia explícita. El modo experimental separa sus filtros y mantiene intactos los datos del modo habitual.
+
+Si salud responde 200 y `/api/v1/productos` devuelve 404 con `NOT_FOUND`, reinicia Express desde `ecommerce-backend`. El proceso debe cargar las rutas del catálogo antes de recargar la página.

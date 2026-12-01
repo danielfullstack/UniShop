@@ -1,4 +1,6 @@
 import React, { createContext, useEffect, useMemo, useState } from "react";
+import { experimentalCatalog } from "../config/catalog";
+import { apiProductRepository } from "../repositories/ApiProductRepository";
 import { productRepository } from "../repositories/FirebaseProductRepository";
 
 // eslint-disable-next-line react-refresh/only-export-components -- The context and its provider belong together.
@@ -11,6 +13,7 @@ const normalizeTags = (value) => {
 
 const initialFilters = {
   searchTerm: "",
+  order: "recientes",
   category: "all",
   minPrice: "",
   maxPrice: "",
@@ -18,7 +21,11 @@ const initialFilters = {
   onlyAvailable: false,
 };
 
-const FILTERS_STORAGE_KEY = "productFiltersPEN";
+const FILTERS_STORAGE_KEY = experimentalCatalog ? "productFiltersPEN-postgres-preview" : "productFiltersPEN";
+const catalogWrite = (operation) => (...args) => {
+  if (experimentalCatalog) return Promise.reject(new Error("El catálogo experimental es de solo lectura."));
+  return operation(...args);
+};
 
 const readFilters = () => {
   try {
@@ -36,8 +43,28 @@ export function ProductProvider({ children }) {
   const [filters, setFilters] = useState(readFilters);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [categories, setCategories] = useState(null);
+  const [page, setPage] = useState(1);
+  const [pageResult, setPageResult] = useState({ data: [], meta: null });
 
   useEffect(() => {
+    if (experimentalCatalog) {
+      const controller = new AbortController();
+      const { signal } = controller;
+      Promise.all([apiProductRepository.categories(signal), apiProductRepository.list({ limite: 4 }, signal)])
+        .then(([rows, featured]) => {
+          if (signal.aborted) return;
+          setCategories(rows);
+          setProducts(featured.data);
+        })
+        .catch(() => {
+          if (signal.aborted) return;
+          setError("No se pudo cargar el catálogo PostgreSQL. Intenta actualizar la página.");
+          setLoading(false);
+        });
+      return () => controller.abort();
+    }
+
     const unsubscribe = productRepository.subscribe(
       (rows) => {
         setProducts(rows);
@@ -61,17 +88,44 @@ export function ProductProvider({ children }) {
     }
   }, [filters]);
 
+  useEffect(() => {
+    if (!experimentalCatalog || !categories) return undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const categoryId = categories.find((category) => category.nombre === filters.category)?.id;
+    setLoading(true);
+    setError("");
+    const timer = setTimeout(() => {
+      apiProductRepository.list({ pagina: page, filters, categoryId }, signal)
+        .then((result) => {
+          if (!signal.aborted) setPageResult(result);
+        })
+        .catch((failure) => {
+          if (!signal.aborted) {
+            setError(failure.status === 400
+              ? "Revisa el rango de precios y los filtros."
+              : "No se pudo cargar el catálogo PostgreSQL. Intenta actualizar la página.");
+          }
+        })
+        .finally(() => { if (!signal.aborted) setLoading(false); });
+    }, 200);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [categories, filters, page]);
+
   const availableCategories = useMemo(() => {
+    if (experimentalCatalog) return categories?.map(({ nombre }) => nombre) ?? [];
     const values = new Set(products.map((product) => product.categoria).filter(Boolean));
     return [...values].sort((a, b) => a.localeCompare(b));
-  }, [products]);
+  }, [categories, products]);
 
   const availableTags = useMemo(() => {
-    const values = new Set(products.flatMap((product) => product.etiquetas || []).filter(Boolean));
+    const rows = experimentalCatalog ? [...products, ...pageResult.data] : products;
+    const values = new Set([...rows.flatMap((product) => product.etiquetas || []), ...filters.tags].filter(Boolean));
     return [...values].sort((a, b) => a.localeCompare(b));
-  }, [products]);
+  }, [filters.tags, pageResult.data, products]);
 
   const filteredProducts = useMemo(() => {
+    if (experimentalCatalog) return pageResult.data;
     const term = filters.searchTerm.trim().toLowerCase();
     const min = filters.minPrice === "" ? null : Number(filters.minPrice);
     const max = filters.maxPrice === "" ? null : Number(filters.maxPrice);
@@ -86,9 +140,10 @@ export function ProductProvider({ children }) {
       if (filters.onlyAvailable && product.stock <= 0) return false;
       return tags.every((tag) => product.etiquetas.some((item) => item.toLowerCase() === tag));
     });
-  }, [products, filters]);
+  }, [products, filters, pageResult.data]);
 
   const updateFilters = (updates) => {
+    setPage(1);
     setFilters((previous) => ({
       ...previous,
       ...updates,
@@ -99,6 +154,7 @@ export function ProductProvider({ children }) {
   const toggleTagFilter = (tag) => {
     const value = String(tag || "").trim();
     if (!value) return;
+    setPage(1);
     setFilters((previous) => {
       const exists = previous.tags.some((item) => item.toLowerCase() === value.toLowerCase());
       return {
@@ -110,17 +166,19 @@ export function ProductProvider({ children }) {
     });
   };
 
-  const resetFilters = () => setFilters({ ...initialFilters });
-  const addProduct = (product) => productRepository.add(product);
-  const updateProduct = (id, product) => productRepository.update(id, product);
-  const removeProduct = (id) => productRepository.remove(id);
-  const setStock = (id, stock) => productRepository.setStock(id, stock);
-  const decrementStock = (id, quantity) => productRepository.decrementStocks([{ id, cantidad: quantity }]);
-  const decrementStocks = (items) => productRepository.decrementStocks(items);
+  const resetFilters = () => { setPage(1); setFilters({ ...initialFilters }); };
+  const addProduct = catalogWrite((product) => productRepository.add(product));
+  const updateProduct = catalogWrite((id, product) => productRepository.update(id, product));
+  const removeProduct = catalogWrite((id) => productRepository.remove(id));
+  const setStock = catalogWrite((id, stock) => productRepository.setStock(id, stock));
+  const decrementStock = catalogWrite((id, quantity) => productRepository.decrementStocks([{ id, cantidad: quantity }]));
+  const decrementStocks = catalogWrite((items) => productRepository.decrementStocks(items));
 
   const value = {
     products,
     filteredProducts,
+    pagination: experimentalCatalog ? pageResult.meta : null,
+    setPage,
     filters,
     updateFilters,
     resetFilters,

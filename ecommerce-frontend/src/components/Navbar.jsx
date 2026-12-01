@@ -4,6 +4,7 @@ import { CartContext } from "../context/CartContext";
 import { AuthContext } from "../context/AuthContext";
 import { WishlistContext } from "../context/WishlistContext";
 import { ProductContext } from "../context/ProductContext";
+import { experimentalCatalog } from "../config/catalog";
 import "./Navbar.css";
 
 function Navbar() {
@@ -59,7 +60,7 @@ function Navbar() {
         <form className="navbar-search" onSubmit={handleSearchSubmit}>
           <input
             type="search"
-            placeholder="Buscar por nombre o categoría"
+            placeholder={experimentalCatalog ? "Buscar por nombre, marca o SKU" : "Buscar por nombre o categoría"}
             value={searchValue}
             onChange={handleSearchChange}
             aria-label="Buscar productos"
@@ -79,7 +80,7 @@ function Navbar() {
             Productos
           </Link>
         </li>
-        <li>
+        {!experimentalCatalog && <><li>
           <Link to="/favoritos" onClick={closeMenu}>
             Favoritos
             <span className="count-badge">{wishlistCount}</span>
@@ -91,7 +92,8 @@ function Navbar() {
             <span className="count-badge">{cartCount}</span>
           </Link>
         </li>
-        {isAdmin && (
+        </>}
+        {isAdmin && !experimentalCatalog && (
           <li>
             <Link to="/admin" onClick={closeMenu}>
               Administración

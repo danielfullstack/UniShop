@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { formatPEN } from "../utils/formatPEN";
 import "./ProductModal.css";
 
-function ProductModal({ product, onClose, onAddToCart }) {
+function ProductModal({ product, onClose, onAddToCart, readOnly = false }) {
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
@@ -37,6 +37,9 @@ function ProductModal({ product, onClose, onAddToCart }) {
     if (e.target.classList.contains("product-modal-overlay")) onClose();
   };
 
+  const specs = Object.entries(product.especificacionesTecnicas ?? {})
+    .filter(([key, value]) => key !== "etiquetas" && value !== null);
+
   return (
     <div className="product-modal-overlay" onClick={handleOverlayClick}>
       <div className="product-modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
@@ -44,13 +47,13 @@ function ProductModal({ product, onClose, onAddToCart }) {
 
         <div className="product-modal__content">
           <div className="product-modal__media">
-            <button className="carousel-btn carousel-btn--prev" onClick={prev} aria-label="Anterior">‹</button>
-            <img
+            <button className="carousel-btn carousel-btn--prev" disabled={images.length < 2} onClick={prev} aria-label="Anterior">‹</button>
+            {images[index] && <img
               className="product-modal__image"
               src={images[index]}
               alt={`${product.nombre} (${index + 1}/${images.length})`}
-            />
-            <button className="carousel-btn carousel-btn--next" onClick={next} aria-label="Siguiente">›</button>
+            />}
+            <button className="carousel-btn carousel-btn--next" disabled={images.length < 2} onClick={next} aria-label="Siguiente">›</button>
 
             {images.length > 1 && (
               <div className="product-modal__thumbs">
@@ -79,14 +82,18 @@ function ProductModal({ product, onClose, onAddToCart }) {
                 {product.stock > 0 ? `Stock: ${product.stock}` : "Sin stock"}
               </span>
             </div>
+            {product.caracteristicas && <p>{product.caracteristicas}</p>}
+            {specs.length > 0 && <dl>
+              {specs.map(([key, value]) => <React.Fragment key={key}><dt>{key}</dt><dd>{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></React.Fragment>)}
+            </dl>}
             <div className="product-modal__actions">
-              <button
+              {!readOnly && <button
                 className="btn btn--primary"
                 onClick={() => onAddToCart(product)}
                 disabled={product.stock <= 0}
               >
                 Agregar al carrito
-              </button>
+              </button>}
               <button className="btn" onClick={onClose}>Cerrar</button>
             </div>
           </div>

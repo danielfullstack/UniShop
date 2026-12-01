@@ -2,7 +2,7 @@
 
 Base HTTP de UniShop para Node.js 22 y PostgreSQL. Express construye la aplicación en `src/app.js`. `src/server.js` valida la configuración, abre el puerto y controla el cierre. Las rutas reciben el acceso a PostgreSQL por inyección de dependencias. Los errores públicos usan respuestas JSON y los registros emiten solo eventos controlados.
 
-PostgreSQL será la fuente de verdad comercial. Firebase Authentication y Firebase Storage se conservan. Firebase Admin verifica la identidad y PostgreSQL aporta el perfil, el estado de cuenta y el rol. La integración con React y el catálogo se incorporarán por separado. El arranque no ejecuta migraciones.
+PostgreSQL será la fuente de verdad comercial. Firebase Authentication y Firebase Storage se conservan. Firebase Admin verifica la identidad y PostgreSQL aporta el perfil, el estado de cuenta y el rol. React ya consume los servicios de autenticación y perfil. Su catálogo PostgreSQL sigue siendo experimental y las escrituras comerciales legadas de Firestore siguen pendientes de sustitución. El arranque no ejecuta migraciones.
 
 ## Desarrollo local
 
@@ -160,3 +160,119 @@ La suite de autenticación usa un Firebase Auth Emulator local con `NODE_ENV=tes
 - `test/` separa las pruebas unitarias y HTTP de la integración con PostgreSQL.
 
 Esta fase aplica separación por responsabilidades, funciones de construcción e inyección de dependencias. El adaptador de configuración traduce variables de entorno al formato del driver. El módulo de usuarios implementa Repository, Adapter de Firebase y separación entre transporte, reglas y almacenamiento. Facade, Factory Method, Strategy, State y Observer se reservan para casos de uso que los necesiten.
+
+## Catálogo público PostgreSQL
+
+El catálogo usa el esquema PostgreSQL existente. Las consultas públicas incluyen solo productos cuyo estado es `ACTIVO`. También devuelven productos activos agotados si no se aplica un filtro de disponibilidad. Los productos en edición o inactivos reciben 404 en el detalle. Las respuestas no incluyen el ID legado, el estado interno ni el umbral de inventario.
+
+| Ruta | Consulta | Respuesta |
+| --- | --- | --- |
+| `GET /api/v1/productos` | `q` por nombre, marca, SKU o categoría, `categoria` por ID, `precioMin`, `precioMax`, `disponibilidad=disponible\|agotado`, `orden=recientes\|precio_asc\|precio_desc\|nombre`, `pagina`, `limite` y `etiqueta` repetible. | HTTP 200 con `data` y `meta`. Límite predeterminado 24, máximo 100. |
+| `GET /api/v1/productos/:id` | ID entero de PostgreSQL. | HTTP 200 con `data`, o 404 si no está publicado o no existe. |
+| `GET /api/v1/categorias` | Ninguna. | HTTP 200 con `{"data":[{"id":1,"nombre":"Teclados"}]}`. |
+
+Ejemplo de consulta pública:
+
+```sh
+curl 'http://127.0.0.1:3000/api/v1/productos?q=teclado&categoria=1&precioMax=120.50&disponibilidad=disponible&orden=precio_asc&pagina=1&limite=24'
+```
+
+Ejemplo de respuesta paginada:
+
+```json
+{
+  "data": [{
+    "id": "25",
+    "nombre": "Teclado de prueba",
+    "sku": "DEMO-01",
+    "marca": "UniShop",
+    "descripcion": "Cable USB",
+    "caracteristicas": "",
+    "precio": 19.9,
+    "stock": 7,
+    "categoria": "Teclados",
+    "categoriaId": 1,
+    "imagen": "https://catalogo.example.invalid/p1.svg",
+    "imagenes": ["https://catalogo.example.invalid/p1.svg"],
+    "etiquetas": ["Oferta"],
+    "especificacionesTecnicas": {"cable": "USB", "etiquetas": ["Oferta"]},
+    "fechaCreacion": "2026-12-01T10:00:00.000Z"
+  }],
+  "meta": {"pagina": 1, "limite": 24, "total": 1, "paginas": 1}
+}
+```
+
+Los parámetros inválidos producen HTTP 400 con `INVALID_CATALOG_QUERY`. Una caída de PostgreSQL produce HTTP 503 con `CATALOG_UNAVAILABLE` y sin detalles internos. La galería se ordena por `imagenes_producto.orden`; el listado usa una sola consulta SQL para calcular el total y devolver la página con su categoría e imágenes. El Repository usa parámetros para los valores y una lista cerrada de cláusulas para el ordenamiento.
+
+### Archivo del inventario de Firestore
+
+El inventario de la fase anterior se conserva como referencia histórica. La base de Firestore estaba vacía y los permisos temporales se retiraron. El procedimiento archivado de esta sección y la propuesta 003 quedan fuera del despliegue. El catálogo original se recuperó desde Git según el procedimiento de la sección correspondiente.
+
+- `productos` ya tiene SKU único, identidad PostgreSQL, categoría, estado, inventario, descripción y JSONB para especificaciones. El flujo Firestore existente no siempre captura SKU o marca. El inventario rechaza SKU faltantes y detecta duplicados después de normalizar espacios y mayúsculas. Identifica precios y stock ausentes o inválidos. Las categorías se resuelven contra `categorias`, con normalización de tildes, espacios y mayúsculas. Un nombre desconocido o ambiguo queda pendiente de corrección. La marca es opcional.
+- La migración 003 agrega `productos.firestore_id text COLLATE "C" UNIQUE`. Admite NULL en los 24 productos ficticios y cualquier otro producto nativo. Un ID persistido en la fila permite conservar la correspondencia dentro de la misma transacción que el producto y su galería. Un mapa externo serviría como informe de migración, pero requiere coordinar copias, recuperación y escrituras con PostgreSQL. Se reserva la columna para la colección `productos` de un solo proyecto fuente. Cualquier origen adicional requeriría revisar esa clave.
+- El importador compara por `firestore_id` y detecta colisiones de SKU, incluso contra una fila sin ID legado. Nunca vincula por nombre. Las primeras altas entran como `EN_EDICION`; las repeticiones idénticas devuelven la misma clave. Si cambian precio, stock, texto o galería de una fila vinculada, se informa `requiere_revision` y se conserva la fila. La herramienta no modifica el inventario ni publica productos vinculados en una segunda ejecución.
+- Los precios de dos decimales se conservan sin redondeo implícito; se aceptan decimal con punto o coma y prefijo `S/`. Admite imágenes HTTPS y referencias `gs://` sin copiar archivos. Coloca primero la imagen principal y elimina duplicados conservando el orden. El adaptador web convierte `gs://` en una URL de descarga sin fabricar un token. Una imagen privada seguirá necesitando una URL autorizada. Revisa las especificaciones y las imágenes antes de publicar.
+- `productos_relacionados` y `tipos_relacion_producto` ya representan relaciones tipadas entre IDs PostgreSQL. El importador no inventa relaciones ni tipos; si el inventario real revela recomendaciones explícitas, se revisarán una vez aprobado el mapa de ambos extremos.
+- Los índices B-tree existentes cubren categoría, estado y precio. La clave única `(id_producto, orden)` ya sirve para la galería. El índice GIN existente cubre especificaciones, aunque el filtro de etiquetas por expansión de JSON no lo aprovecha directamente. La búsqueda por subcadena no usa un B-tree convencional. Revisa planes y volúmenes después del inventario antes de proponer índices de texto o compuestos.
+
+### Preparar el inventario sin escritura
+
+El modo predeterminado es solo lectura. Con archivo se acepta `{"projectId":"demo-unishop-catalog","documents":[{"id":"doc-01","data":{"sku":"DEMO-01","nombre":"Ejemplo","categoria":"Teclados","precio":"19,90","stock":7}}]}`.
+
+```sh
+node scripts/catalogo/migrate.js --input /ruta/privada/productos.json --dry-run
+```
+
+Sin conexión PostgreSQL, valida los datos de origen y marca candidatos como `pendiente_destino`. Con `CATALOG_MIGRATION_DATABASE_URL` compara el catálogo de categorías y los SKU en una transacción de solo lectura. La columna 003 es opcional para el dry-run. El informe incluye el ID origen, estado, motivos y, cuando existe vínculo, el ID PostgreSQL. Excluye los datos del documento y las URLs de imágenes.
+
+Para leer Firestore en `unishop-7be49` sin emitir una clave privada permanente:
+
+1. En **Google Cloud Console → IAM y administración → Cuentas de servicio**, crea una identidad dedicada, por ejemplo `unishop-catalog-inventory`, dentro de `unishop-7be49`. Omite los roles amplios del asistente y la creación de claves. Deja intacta la cuenta `unishop-backend`.
+2. En **IAM y administración → Roles → Crear rol**, crea el rol personalizado de inventario con `datastore.entities.get` y `datastore.entities.list`. Son los permisos documentados para `RunQuery`. En **IAM → Conceder acceso**, asigna ese rol a la cuenta temporal. Agrega una condición de caducidad y, en el editor de condiciones, limita el recurso con `resource.name == "projects/unishop-7be49/databases/(default)"`. Combina ambas expresiones con `&&`. El alcance IAM es la base de datos; el importador consulta exclusivamente la colección `productos`.
+3. En **Cuentas de servicio → unishop-catalog-inventory → Permisos**, concede **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) a tu identidad de operador solo sobre esa cuenta de servicio, con caducidad. Si **IAM Service Account Credentials API** está deshabilitada, solicita a un administrador que la habilite para este uso.
+4. Con Google Cloud CLI disponible, usa una configuración efímera fuera del repositorio. Ejecuta esto desde `ecommerce-backend`, ajustando el correo si elegiste otro nombre de cuenta.
+
+```sh
+umask 077
+adc_dir=$(mktemp -d)
+snapshot_dir=$(mktemp -d)
+CLOUDSDK_CONFIG="$adc_dir" gcloud auth application-default login \
+  --impersonate-service-account=unishop-catalog-inventory@unishop-7be49.iam.gserviceaccount.com
+env -u FIRESTORE_EMULATOR_HOST CATALOG_FIRESTORE_PROJECT=unishop-7be49 \
+  GOOGLE_APPLICATION_CREDENTIALS="$adc_dir/application_default_credentials.json" \
+  node scripts/catalogo/migrate.js --firestore --dry-run --snapshot-out "$snapshot_dir/productos.json"
+env -u CATALOG_MIGRATION_DATABASE_URL node --env-file=.env scripts/catalogo/migrate.js \
+  --input "$snapshot_dir/productos.json" --dry-run --use-local-dev
+```
+
+El segundo comando de inventario usa el `.env` existente, exige `unishop_dev` local con `unishop_dev_app` y ejecuta la comparación en una transacción de solo lectura. Los informes resumen estados explícitos o desconocidos, categorías, marcas, SKU faltantes, rangos de precios y stock, presencia de descripciones, especificaciones, etiquetas e imágenes. Cada documento indica motivos de rechazo, normalizaciones previstas, orden y huellas de imagen, categoría normalizada y, cuando corresponda, el ID PostgreSQL y el estado inicial `EN_EDICION`. El informe no imprime URLs de imágenes. Identifica referencias inválidas por formato; la accesibilidad efectiva se comprueba posteriormente desde el navegador o mediante peticiones de lectura limitadas al bucket aprobado.
+
+Al terminar, elimina en IAM la concesión del rol de inventario y la de Token Creator, aunque ya hayan vencido. Deshabilita la cuenta temporal si ya no se necesita. En la misma configuración efímera ejecuta `CLOUDSDK_CONFIG="$adc_dir" gcloud auth application-default revoke` y retira ese directorio local una vez revocadas las credenciales. Conserva solo el snapshot si todavía es necesario. Se guarda fuera de Git con permisos 0600, sin sobrescribir otro archivo y puede contener URLs de descarga privadas.
+
+[Permisos IAM de Firestore](https://docs.cloud.google.com/firestore/native/docs/security/iam) · [Condiciones por base](https://docs.cloud.google.com/firestore/native/docs/manage-databases) · [Suplantación mediante ADC](https://docs.cloud.google.com/docs/authentication/use-service-account-impersonation)
+
+El modo histórico `--apply-test` y la prueba combinada «catálogo e importación en PostgreSQL aislado» se escribieron para un proyecto sintético y una base descartable con 003. Para revisar los casos de inventario, la respuesta 503 y el reporte sin usar la propuesta, ejecuta:
+
+```sh
+node --test --test-name-pattern='inventario marca|caída de PostgreSQL|resume el inventario' test/catalogo/*.test.js
+```
+
+La suite `node --test test/original/*.test.js` valida además la lectura del catálogo público contra las migraciones operativas 001 y 002.
+
+### Propuesta 003 archivada
+
+[`database/proposals/003_productos_firestore_id.sql`](database/proposals/003_productos_firestore_id.sql) conserva el DDL histórico. Su estado es **no aprobada para despliegue**. Se conserva fuera del directorio de migraciones. La propuesta documenta una columna y restricción única de identificador, con `COLLATE "C"` para distinguir mayúsculas. UniShop continúa instalándose con 001 y 002. La Fase 3B.6 recuperó el catálogo original sin este campo.
+
+### Separación y corte de datos comerciales
+
+- Conserva en `unishop_dev` los 24 productos ficticios y sus pedidos, pagos, usuarios, carritos y alertas asociados durante el desarrollo. Para una futura base limpia de staging o Neon, instala el esquema y catálogos iniciales y omite ambos fixtures. El administrador auténtico deberá sincronizarse por su UID de Firebase en la base nueva y recibir el rol mediante una operación administrativa aprobada. Evita copiar la tabla de usuarios o pedidos completa.
+- Antes del corte, revisa colisiones de SKU y la correspondencia entre ID legado, SKU e ID PostgreSQL. Pausa las escrituras comerciales legadas antes del cambio y valida IDs, precios, stock y referencias de Storage autorizadas antes de publicar. Habilita una sola fuente de escritura por operación.
+- Traduce IDs de favoritos y carritos solo cuando exista una correspondencia confirmada. Los artículos sin correspondencia quedan a la vista para revisión. Para invitados, pide confirmación al combinar su carrito local con el de la cuenta. Para carritos autenticados, comprueba titularidad en Express, fusiona una sola vez de forma idempotente y vuelve a calcular precio y cantidades con PostgreSQL. Los favoritos pueden importarse como un conjunto de IDs únicos y conservar un aviso por los que falten.
+- Mantén los pedidos de `localStorage` como historial simulado de consulta. Si en el futuro se necesita conservarlos centralmente, diseña un archivo histórico claramente separado de los pedidos operativos. No los conviertas automáticamente en pagos aprobados, ingresos ni movimientos de stock.
+- Al publicar productos toma el stock base del snapshot aprobado una sola vez. Los movimientos posteriores deberán pasar por servicios de PostgreSQL con transacciones y auditoría. El checkout seguirá sin escrituras PostgreSQL hasta validar concurrencia, idempotencia y consistencia de pedido, pago e inventario.
+
+### Patrones y transición administrativa
+
+`catalogo.routes` expone la interfaz, el controlador valida la consulta y el servicio resuelve publicación y errores. El **Repository** concentra SQL y recibe la conexión mediante inyección. El **Adapter** transforma filas y galerías al DTO usado por tarjetas y detalle de React. Esto aplica separación de responsabilidades e inversión de dependencias; la API pública solo expone lectura. React selecciona su repositorio por configuración de desarrollo.
+
+Para consolidar los paneles existentes, primero valida el inventario, resuelve los rechazos y aprueba la correspondencia. Después, incorpora endpoints administrativos de PostgreSQL protegidos por el rol confirmado. Centraliza edición, publicación y movimientos de stock, preservando Firebase Storage como proveedor de archivos. Migra los IDs de favoritos, carritos y checkout antes de habilitar sus escrituras con PostgreSQL. Sustituye las escrituras Firestore por etapas y retira el panel duplicado tras comprobar paridad y un plan de reversión. Mantén una sola fuente de escritura en cada etapa.
