@@ -279,6 +279,8 @@ Para consolidar los paneles existentes, primero valida el inventario, resuelve l
 
 ### Diseño del panel administrativo unificado
 
+Este apartado conserva la propuesta de la Fase 3C. Para las operaciones que ya implementa la Fase 4A, consulta el contrato al final de este README.
+
 El panel se plantea como una sola ruta de React que reutiliza pantallas de los paneles actuales. Las operaciones comerciales pasarán por Express y PostgreSQL. Firebase Authentication seguirá verificando la identidad y Firebase Storage almacenará las imágenes. La navegación de React se seguirá basando en el perfil obtenido de la API.
 
 | Entrega propuesta | Operación y controles |
@@ -340,3 +342,7 @@ Se restauró el respaldo completo en una instancia PostgreSQL 16.15 aislada. Coi
 | Correspondencia | IDs legados 1 a 8, SKU `UNISHOP-ORIG-001` a `UNISHOP-ORIG-008` e IDs PostgreSQL 25 a 32, respectivamente. |
 | Comprobación posterior | Los ocho registros devolvieron `sin_cambios` en el dry-run. `/health/ready` devolvió HTTP 200, el listado público mostró 24 productos y el detalle de cada borrador devolvió HTTP 404. |
 | Galería y publicación | Los ocho productos quedaron en edición con la galería vacía, a la espera de referencias autorizadas. |
+
+## Panel administrativo · Fase 4A
+
+El panel unificado gestiona productos y categorías mediante la API de PostgreSQL. Para los contratos, controles de acceso, pruebas locales y el diseño de imágenes, consulta [Administración del catálogo](src/modules/admin/README.md).

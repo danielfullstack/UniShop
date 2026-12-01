@@ -8,7 +8,7 @@ import { log } from './shared/log.js';
 function start(config) {
     const verifyToken = createFirebaseTokenVerifier(config.firebase);
     const pool = createPool(config.db);
-    const app = createApp({ database: pool, corsOrigin: config.corsOrigin, verifyToken });
+    const app = createApp({ database: pool, corsOrigin: config.corsOrigin, verifyToken, approvedImages: config.approvedImages });
     const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, app);
     let stopping = false;
 

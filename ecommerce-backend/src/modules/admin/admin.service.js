@@ -1,0 +1,113 @@
+import { withTransaction } from '../../db/transaction.js';
+import { HttpError } from '../../shared/httpError.js';
+import { toAdminCategory, toAdminProduct, toAdminProductDetail } from './admin.adapter.js';
+import { sku } from './admin.validator.js';
+
+const transitions = {
+    EN_EDICION: 'ACTIVO',
+    ACTIVO: 'INACTIVO',
+    INACTIVO: 'ACTIVO',
+};
+
+function current(row, version, resource) {
+    if (!row) throw new HttpError(404, 'ADMIN_NOT_FOUND', `${resource} no encontrado.`);
+    if (version !== undefined && row.version !== version) {
+        throw new HttpError(409, 'STALE_VERSION', 'Otro cambio se guardó antes. Recarga el registro y vuelve a editar.');
+    }
+    return row;
+}
+
+export function createAdminService(database, makeRepository, approvedImages = []) {
+    const repo = makeRepository(database);
+    const approved = new Set(approvedImages);
+    const transaction = (work) => withTransaction(database, (client) => work(makeRepository(client)));
+
+    const publicationIssues = (row) => {
+        const issues = [];
+        if (!row.nombre.trim() || !row.descripcion?.trim() || !sku.safeParse(row.sku).success ||
+            !row.id_categoria || !(Number(row.precio) > 0) || !Number.isInteger(row.stock) || row.stock < 0) {
+            issues.push('Completa nombre, descripción, SKU, categoría y precio. Verifica las existencias.');
+        }
+        if (!approved.has(row.imagen_principal) || row.imagen_principal.split('/')[4] !== row.sku) {
+            issues.push('Se requiere una imagen principal aprobada para este SKU.');
+        }
+        return issues;
+    };
+    const detail = (row) => toAdminProductDetail(row, publicationIssues(row));
+
+    async function checkProductFields(repository, input, row) {
+        if (row?.estado === 'ACTIVO' && ((input.sku !== undefined && input.sku !== row.sku) ||
+            (input.descripcion === null && row.descripcion?.trim()))) {
+            throw new HttpError(409, 'ACTIVE_PRODUCT_FIELDS', 'Desactiva el producto antes de cambiar su SKU o quitar la descripción.');
+        }
+        if (input.categoriaId !== undefined && !await repository.getCategory(input.categoriaId)) {
+            throw new HttpError(400, 'CATEGORY_NOT_FOUND', 'La categoría seleccionada no existe.');
+        }
+        if (input.sku !== undefined && input.sku !== row?.sku && await repository.reserveSku(input.sku, row?.id_producto)) {
+            throw new HttpError(409, 'SKU_CONFLICT', 'Ya existe un producto con ese SKU.');
+        }
+    }
+
+    return {
+        async listProducts(filters) {
+            const { total, rows } = await repo.listProducts(filters);
+            return { data: rows.map(toAdminProduct), meta: {
+                pagina: filters.pagina, limite: filters.limite, total, paginas: Math.ceil(total / filters.limite),
+            } };
+        },
+        async getProduct(id) {
+            return detail(current(await repo.getProduct(id), undefined, 'Producto'));
+        },
+        createProduct(input) {
+            return transaction(async (repository) => {
+                await checkProductFields(repository, input);
+                const inserted = await repository.createProduct(input);
+                if (!inserted) throw new HttpError(503, 'ADMIN_UNAVAILABLE', 'Estado de creación no disponible.');
+                return detail(await repository.getProduct(inserted.id_producto));
+            });
+        },
+        updateProduct(id, { version, ...input }) {
+            return transaction(async (repository) => {
+                const row = current(await repository.getProduct(id, true), version, 'Producto');
+                await checkProductFields(repository, input, row);
+                await repository.updateProduct(id, input);
+                return detail(await repository.getProduct(id));
+            });
+        },
+        changeState(id, { version, estado }) {
+            return transaction(async (repository) => {
+                const product = current(await repository.getProduct(id, true), version, 'Producto');
+                if (transitions[product.estado] !== estado) {
+                    throw new HttpError(409, 'INVALID_PRODUCT_TRANSITION', 'Ese cambio de estado no está permitido.');
+                }
+                if (estado === 'ACTIVO' && publicationIssues(product).length) {
+                    throw new HttpError(409, 'PUBLICATION_REQUIREMENTS', 'Completa los requisitos de publicación del producto.');
+                }
+                if (!await repository.setProductState(id, estado)) {
+                    throw new HttpError(503, 'ADMIN_UNAVAILABLE', 'Estado de publicación no disponible.');
+                }
+                return detail(await repository.getProduct(id));
+            });
+        },
+        async listCategories() {
+            return (await repo.listCategories()).map(toAdminCategory);
+        },
+        createCategory(input) {
+            return transaction(async (repository) => {
+                if (await repository.reserveCategory(input.nombre)) {
+                    throw new HttpError(409, 'CATEGORY_CONFLICT', 'Ya existe una categoría con ese nombre.');
+                }
+                return toAdminCategory(await repository.createCategory(input));
+            });
+        },
+        updateCategory(id, { version, ...input }) {
+            return transaction(async (repository) => {
+                current(await repository.getCategory(id, true), version, 'Registro de categoría');
+                if (input.nombre !== undefined && await repository.reserveCategory(input.nombre, id)) {
+                    throw new HttpError(409, 'CATEGORY_CONFLICT', 'Ya existe una categoría con ese nombre.');
+                }
+                return toAdminCategory(await repository.updateCategory(id, input));
+            });
+        },
+    };
+}

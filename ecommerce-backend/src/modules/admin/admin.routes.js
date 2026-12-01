@@ -1,0 +1,49 @@
+import { Router } from 'express';
+import { authenticate, requireRole, resolveActiveUser } from '../../middleware/auth.js';
+import { HttpError } from '../../shared/httpError.js';
+import { createUserRepository } from '../usuarios/usuario.repository.js';
+import { createUserService } from '../usuarios/usuario.service.js';
+import { createAdminController } from './admin.controller.js';
+import { createAdminRepository } from './admin.repository.js';
+import { createAdminService } from './admin.service.js';
+
+const transient = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', '57P01', '57P02', '57P03', '53300', '57014']);
+const isUnavailable = (error) => transient.has(error?.code) || /^08/.test(error?.code ?? '') ||
+    /^(timeout exceeded when trying to connect|Connection terminated|Query read timeout)/.test(error?.message ?? '') ||
+    (error instanceof AggregateError && error.errors.some(isUnavailable));
+
+function adminErrors(error, _req, _res, next) {
+    if (error?.code === '23505' && error.constraint === 'productos_sku_key') {
+        return next(new HttpError(409, 'SKU_CONFLICT', 'Ya existe un producto con ese SKU.'));
+    }
+    if (error?.code === '23505' && error.constraint === 'categorias_nombre_key') {
+        return next(new HttpError(409, 'CATEGORY_CONFLICT', 'Ya existe una categoría con ese nombre.'));
+    }
+    if (error?.code === '23503' && error.constraint === 'productos_id_categoria_fkey') {
+        return next(new HttpError(400, 'CATEGORY_NOT_FOUND', 'La categoría seleccionada no existe.'));
+    }
+    if (isUnavailable(error)) return next(new HttpError(503, 'ADMIN_UNAVAILABLE', 'Administración temporalmente no disponible.'));
+    return next(error);
+}
+
+export function adminRoutes(database, verifyToken, approvedImages) {
+    const router = Router();
+    const users = createUserService(createUserRepository(database));
+    const admin = createAdminController(createAdminService(database, createAdminRepository, approvedImages));
+
+    router.use((_req, res, next) => {
+        res.set('Cache-Control', 'no-store');
+        next();
+    });
+    router.use(authenticate(verifyToken), resolveActiveUser(users), requireRole('ADMINISTRADOR'));
+    router.get('/productos', admin.listProducts);
+    router.get('/productos/:id', admin.getProduct);
+    router.post('/productos', admin.createProduct);
+    router.patch('/productos/:id', admin.updateProduct);
+    router.patch('/productos/:id/estado', admin.changeState);
+    router.get('/categorias', admin.listCategories);
+    router.post('/categorias', admin.createCategory);
+    router.patch('/categorias/:id', admin.updateCategory);
+    router.use(adminErrors);
+    return router;
+}

@@ -12,6 +12,9 @@ const origin = z.string().refine((value) => {
     }
 });
 
+const approvedObjects = z.string().transform((value) => value.split(',').map((item) => item.trim()).filter(Boolean))
+    .pipe(z.array(z.string().regex(/^gs:\/\/[a-z0-9][a-z0-9.-]+\/catalogo\/[A-Za-z0-9][A-Za-z0-9._-]{0,49}\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/)).max(500));
+
 const environment = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     HOST: z.string().min(1).default('127.0.0.1'),
@@ -21,6 +24,7 @@ const environment = z.object({
     DATABASE_URL: z.string().optional(),
     FIREBASE_PROJECT_ID: z.string().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/).optional(),
     FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
+    ADMIN_APPROVED_IMAGE_OBJECTS: approvedObjects.prefault(''),
 });
 
 const localDatabase = z.object({
@@ -122,5 +126,6 @@ export function readConfig(source = process.env) {
     return {
         host: env.HOST, port: env.PORT, corsOrigin: env.CORS_ORIGIN, db: { ...db, max: env.DB_POOL_MAX },
         firebase: { projectId, emulatorHost },
+        approvedImages: env.ADMIN_APPROVED_IMAGE_OBJECTS,
     };
 }

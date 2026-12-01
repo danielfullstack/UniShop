@@ -93,7 +93,7 @@ function Navbar() {
           </Link>
         </li>
         </>}
-        {isAdmin && !experimentalCatalog && (
+        {isAdmin && (
           <li>
             <Link to="/admin" onClick={closeMenu}>
               Administración

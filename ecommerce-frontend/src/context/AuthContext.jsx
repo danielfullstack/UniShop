@@ -178,6 +178,7 @@ export function AuthProvider({ children }) {
 
   const value = {
     user,
+    apiUser: user ? firebaseUser : null,
     isAuthenticated: Boolean(user),
     isAdmin: user?.role === "ADMINISTRADOR",
     loading: session.status === "loading",

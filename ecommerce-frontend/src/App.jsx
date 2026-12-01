@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import Cart from "./pages/Cart";
@@ -8,8 +8,10 @@ import { analytics } from "./firebase/firebaseConfig";
 import LoginForm from "./pages/LoginForm";
 import UserProfile from "./pages/UserProfile";
 import Checkout from "./pages/Checkout";
-import AdminDashboard from "./pages/AdminDashboard";
-import AdminDashboardFB from "./pages/AdminDashboardFB";
+import AdminPanel, { PendingAdminModule } from "./admin/AdminPanel";
+import { adminModules } from "./admin/modules.js";
+import AdminProducts from "./admin/AdminProducts";
+import AdminCategories from "./admin/AdminCategories";
 import Wishlist from "./pages/Wishlist";
 import Home from "./pages/Home";
 import PasswordReset from "./pages/PasswordReset";
@@ -42,11 +44,17 @@ function App() {
           <Route path="/login" element={<LoginForm />} />
           <Route path="/registro" element={<LoginForm mode="register" />} />
           <Route path="/recuperar-contrasena" element={<PasswordReset />} />
-          <Route path="/admin/login" element={experimentalCatalog ? <CatalogOnly /> : <LoginForm audience="admin" />} />
+          <Route path="/admin/login" element={<LoginForm audience="admin" />} />
           <Route path="/perfil" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
-          <Route path="/admin" element={experimentalCatalog ? <CatalogOnly /> : <AdminRoute><AdminDashboard /></AdminRoute>} />
-          <Route path="/admin/dashboard" element={experimentalCatalog ? <CatalogOnly /> : <AdminRoute><AdminDashboard /></AdminRoute>} />
-          <Route path="/admin-fb" element={experimentalCatalog ? <CatalogOnly /> : <AdminRoute><AdminDashboardFB /></AdminRoute>} />
+          <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>}>
+            <Route index element={<Navigate to="productos" replace />} />
+            <Route path="productos" element={<AdminProducts />} />
+            <Route path="categorias" element={<AdminCategories />} />
+            {adminModules.filter(([, , enabled]) => !enabled).map(([path, name]) => (
+              <Route key={path} path={path} element={<PendingAdminModule name={name} />} />
+            ))}
+          </Route>
+          <Route path="/admin-fb" element={<Navigate to="/admin" replace />} />
           <Route path="*" element={<h2>Página no encontrada</h2>} />
         </Routes>
       </main>

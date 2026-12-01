@@ -6,9 +6,10 @@ import { notFound } from './middleware/notFound.js';
 import { healthRoutes } from './routes/health.routes.js';
 import { userRoutes } from './modules/usuarios/usuario.routes.js';
 import { catalogRoutes } from './modules/catalogo/catalogo.routes.js';
+import { adminRoutes } from './modules/admin/admin.routes.js';
 import { log } from './shared/log.js';
 
-export function createApp({ database, corsOrigin, verifyToken, logger = log }) {
+export function createApp({ database, corsOrigin, verifyToken, approvedImages, logger = log }) {
     const app = express();
     app.disable('x-powered-by');
     app.use(helmet());
@@ -20,6 +21,7 @@ export function createApp({ database, corsOrigin, verifyToken, logger = log }) {
     app.use('/api/v1/health', healthRoutes(database));
     app.use('/api/v1', userRoutes(database, verifyToken));
     app.use('/api/v1', catalogRoutes(database));
+    app.use('/api/v1/admin', adminRoutes(database, verifyToken, approvedImages));
     app.use(notFound);
     app.use(errorHandler(logger));
     return app;
