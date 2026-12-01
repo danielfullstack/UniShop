@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { imageBucketPattern } from '../modules/imagenes/image.reference.js';
 
 const port = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(65535));
 const localHosts = new Set(['localhost', '127.0.0.1', '::1']);
@@ -12,9 +13,6 @@ const origin = z.string().refine((value) => {
     }
 });
 
-const approvedObjects = z.string().transform((value) => value.split(',').map((item) => item.trim()).filter(Boolean))
-    .pipe(z.array(z.string().regex(/^gs:\/\/[a-z0-9][a-z0-9.-]+\/catalogo\/[A-Za-z0-9][A-Za-z0-9._-]{0,49}\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/)).max(500));
-
 const environment = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     HOST: z.string().min(1).default('127.0.0.1'),
@@ -24,7 +22,9 @@ const environment = z.object({
     DATABASE_URL: z.string().optional(),
     FIREBASE_PROJECT_ID: z.string().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/).optional(),
     FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
-    ADMIN_APPROVED_IMAGE_OBJECTS: approvedObjects.prefault(''),
+    IMAGE_STORAGE_BUCKET: z.string().regex(imageBucketPattern).optional(),
+    IMAGE_STORAGE_ATTESTATION_KEY: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
+    IMAGE_STORAGE_MAX_PER_PRODUCT: z.string().regex(/^\d{1,2}$/).transform(Number).pipe(z.number().int().min(1).max(30)).prefault('8'),
 });
 
 const localDatabase = z.object({
@@ -123,9 +123,15 @@ export function readConfig(source = process.env) {
             throw new ConfigurationError('Firebase Auth Emulator exige NODE_ENV=test, proyecto demo y loopback.');
         }
     }
+    const bucket = env.IMAGE_STORAGE_BUCKET;
+    const secret = env.IMAGE_STORAGE_ATTESTATION_KEY;
+    if (Boolean(bucket) !== Boolean(secret) || (bucket && (!projectId || emulatorHost ||
+        source.FIREBASE_STORAGE_EMULATOR_HOST || source.STORAGE_EMULATOR_HOST))) {
+        throw new ConfigurationError('Storage requiere bucket, clave de validación y proyecto Firebase real. Las pruebas inyectan un adaptador aislado.');
+    }
     return {
         host: env.HOST, port: env.PORT, corsOrigin: env.CORS_ORIGIN, db: { ...db, max: env.DB_POOL_MAX },
         firebase: { projectId, emulatorHost },
-        approvedImages: env.ADMIN_APPROVED_IMAGE_OBJECTS,
+        images: { bucket, secret, limit: env.IMAGE_STORAGE_MAX_PER_PRODUCT },
     };
 }

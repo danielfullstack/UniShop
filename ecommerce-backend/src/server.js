@@ -3,12 +3,17 @@ import { createApp } from './app.js';
 import { ConfigurationError, readConfig } from './config/env.js';
 import { createPool } from './db/pool.js';
 import { createFirebaseTokenVerifier } from './integrations/firebaseAuth.js';
+import { createFirebaseImageStorage } from './integrations/firebaseImageStorage.js';
 import { log } from './shared/log.js';
 
 function start(config) {
     const verifyToken = createFirebaseTokenVerifier(config.firebase);
     const pool = createPool(config.db);
-    const app = createApp({ database: pool, corsOrigin: config.corsOrigin, verifyToken, approvedImages: config.approvedImages });
+    const imageStorage = config.images.bucket ? createFirebaseImageStorage(config.images.bucket) : undefined;
+    const app = createApp({
+        database: pool, corsOrigin: config.corsOrigin, verifyToken,
+        imageStorage, imageSecret: config.images.secret, imageLimit: config.images.limit,
+    });
     const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, app);
     let stopping = false;
 

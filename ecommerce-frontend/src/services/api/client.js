@@ -8,37 +8,46 @@ export class ApiError extends Error {
   }
 }
 
+function endpointFor(baseUrl, path, query) {
+  try {
+    const base = new URL(baseUrl);
+    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(base.hostname);
+    if ((base.protocol !== "https:" && !(loopback && base.protocol === "http:")) ||
+        base.username || base.password || base.search || base.hash || !/^\/[a-z0-9/-]+$/i.test(path)) {
+      throw new Error("Invalid API URL");
+    }
+    const endpoint = new URL(base.href.replace(/\/+$/, "") + path);
+    if (query) endpoint.search = query.toString();
+    return endpoint.href;
+  } catch {
+    throw new ApiError(0, "API_CONFIG", "La dirección de la API no está configurada correctamente.");
+  }
+}
+
 export function createApiClient(baseUrl, fetcher = globalThis.fetch) {
   return async function request(path, {
     user, method = "GET", body, signal, query, includeMeta = false, forceRefresh = false,
+    file, idempotencyKey, responseType = "json",
   } = {}) {
-    let endpoint;
-    try {
-      const base = new URL(baseUrl);
-      const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(base.hostname);
-      if ((base.protocol !== "https:" && !(loopback && base.protocol === "http:")) ||
-          base.username || base.password || base.search || base.hash || !/^\/[a-z0-9/-]+$/i.test(path)) {
-        throw new Error("Invalid API URL");
-      }
-      endpoint = new URL(base.href.replace(/\/+$/, "") + path);
-      if (query) endpoint.search = query.toString();
-    } catch {
-      throw new ApiError(0, "API_CONFIG", "La dirección de la API no está configurada correctamente.");
-    }
+    const endpoint = endpointFor(baseUrl, path, query);
 
     const send = async (refresh) => {
       signal?.throwIfAborted();
-      const headers = { Accept: "application/json" };
+      const headers = { Accept: responseType === "blob" ? "image/webp,image/png,image/jpeg" : "application/json" };
       if (user) headers.Authorization = `Bearer ${await user.getIdToken(refresh)}`;
       if (body !== undefined) headers["Content-Type"] = "application/json";
+      if (file) {
+        headers["Content-Type"] = file.type;
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
       signal?.throwIfAborted();
-      const timeout = AbortSignal.timeout(8000);
+      const timeout = AbortSignal.timeout(file ? 30000 : 8000);
       let response;
       try {
-        response = await fetcher(endpoint.href, {
+        response = await fetcher(endpoint, {
           method,
           headers,
-          body: body === undefined ? undefined : JSON.stringify(body),
+          body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
           signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
           redirect: "error",
           cache: "no-store",
@@ -48,6 +57,7 @@ export function createApiClient(baseUrl, fetcher = globalThis.fetch) {
         throw new ApiError(0, "API_UNAVAILABLE", "No se pudo conectar con UniShop. Inténtalo de nuevo.");
       }
 
+      if (response.ok && responseType === "blob") return response.blob();
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new ApiError(response.status, payload?.error?.code);
       if (!payload || !Object.hasOwn(payload, "data")) {
@@ -68,6 +78,6 @@ export function createApiClient(baseUrl, fetcher = globalThis.fetch) {
   };
 }
 
-export const apiRequest = createApiClient(
-  import.meta.env?.VITE_API_URL || (import.meta.env?.DEV ? localApiUrl : undefined),
-);
+const baseUrl = import.meta.env?.VITE_API_URL || (import.meta.env?.DEV ? localApiUrl : undefined);
+export const apiRequest = createApiClient(baseUrl);
+export const apiAssetUrl = (path) => endpointFor(baseUrl, path);

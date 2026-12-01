@@ -3,11 +3,12 @@ import { authenticate, requireRole, resolveActiveUser } from '../../middleware/a
 import { HttpError } from '../../shared/httpError.js';
 import { createUserRepository } from '../usuarios/usuario.repository.js';
 import { createUserService } from '../usuarios/usuario.service.js';
+import { adminImageRoutes } from '../imagenes/image.routes.js';
 import { createAdminController } from './admin.controller.js';
 import { createAdminRepository } from './admin.repository.js';
 import { createAdminService } from './admin.service.js';
 
-const transient = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', '57P01', '57P02', '57P03', '53300', '57014']);
+const transient = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', '57P01', '57P02', '57P03', '53300', '57014', '55P03']);
 const isUnavailable = (error) => transient.has(error?.code) || /^08/.test(error?.code ?? '') ||
     /^(timeout exceeded when trying to connect|Connection terminated|Query read timeout)/.test(error?.message ?? '') ||
     (error instanceof AggregateError && error.errors.some(isUnavailable));
@@ -26,10 +27,10 @@ function adminErrors(error, _req, _res, next) {
     return next(error);
 }
 
-export function adminRoutes(database, verifyToken, approvedImages) {
+export function adminRoutes(database, verifyToken, images) {
     const router = Router();
     const users = createUserService(createUserRepository(database));
-    const admin = createAdminController(createAdminService(database, createAdminRepository, approvedImages));
+    const admin = createAdminController(createAdminService(database, createAdminRepository, images));
 
     router.use((_req, res, next) => {
         res.set('Cache-Control', 'no-store');
@@ -44,6 +45,7 @@ export function adminRoutes(database, verifyToken, approvedImages) {
     router.get('/categorias', admin.listCategories);
     router.post('/categorias', admin.createCategory);
     router.patch('/categorias/:id', admin.updateCategory);
+    router.use(adminImageRoutes(images));
     router.use(adminErrors);
     return router;
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import test from 'node:test';
 import { deleteApp, getApp } from 'firebase-admin/app';
@@ -7,10 +7,13 @@ import { getAuth } from 'firebase-admin/auth';
 import { createApp } from '../../src/app.js';
 import { readConfig } from '../../src/config/env.js';
 import { createPool } from '../../src/db/pool.js';
+import { createImageAttestation } from '../../src/modules/imagenes/image.attestation.js';
+import { imageKey, imageReference } from '../../src/modules/imagenes/image.reference.js';
+import { sha256 } from '../../src/shared/hash.js';
+import { demoImageSecret, simulatedImages, tinyImage } from '../support/image-storage.js';
 import { createFirebaseTokenVerifier } from '../../src/integrations/firebaseAuth.js';
 
 const corsOrigin = 'http://localhost:5173';
-const approvedImage = 'gs://demo-unishop-auth.appspot.com/catalogo/ADMIN-SINTETICO/approved.webp';
 
 async function serve(t, options) {
     const server = createApp({ corsOrigin, logger: () => {}, ...options }).listen(0, '127.0.0.1');
@@ -70,7 +73,8 @@ test('administración con Firebase Auth Emulator y PostgreSQL aislado', async (t
         return (await response.json()).idToken;
     }
 
-    const request = await serve(t, { database, verifyToken, approvedImages: [approvedImage] });
+    const storage = simulatedImages();
+    const request = await serve(t, { database, verifyToken, imageStorage: storage, imageSecret: demoImageSecret });
     const [token, customer, inactive] = await Promise.all([
         account('ADMINISTRADOR'), account('CLIENTE'), account('ADMINISTRADOR', false),
     ]);
@@ -168,7 +172,12 @@ test('administración con Firebase Auth Emulator y PostgreSQL aislado', async (t
             ON CONFLICT (id_producto,orden) DO UPDATE SET url=excluded.url`, [product.id, image]);
         await addImage('https://images.example.invalid/externa.webp');
         await update('ACTIVO', 409, 'PUBLICATION_REQUIREMENTS');
-        await addImage(approvedImage);
+        const key = imageKey(product.id, randomUUID());
+        const data = await tinyImage('red');
+        const attest = createImageAttestation(storage.bucket, demoImageSecret);
+        const uploaded = await storage.put(key, data, attest.attest(key, { data, type: 'image/png', width: 16, height: 8 },
+            sha256(data), sha256(data)));
+        await addImage(imageReference(storage.bucket, key, uploaded.generation));
         const withoutApproval = await serve(t, { database, verifyToken });
         await withoutApproval('/admin' + url + '/estado', { token, method: 'PATCH',
             body: { version: product.version, estado: 'ACTIVO' }, status: 409, code: 'PUBLICATION_REQUIREMENTS' });

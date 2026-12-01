@@ -2,7 +2,15 @@ import { apiRequest } from "./client.js";
 
 export function createAdminApi(user, request = apiRequest) {
   const send = (path, options) => request("/admin" + path, { user, ...options });
+  const gallery = (id) => `/productos/${id}/imagenes`;
   return {
+    gallery: (id, signal) => send(gallery(id), { signal }),
+    uploadImage: (id, file, idempotencyKey) => send(gallery(id), { method: "POST", file, idempotencyKey }),
+    uploadStatus: (id, uploadId) => send(`${gallery(id)}/cargas/${uploadId}`),
+    imagePreview: (path, signal) => request(path, { user, signal, responseType: "blob" }),
+    reorderImages: (id, revision, ids) => send(`${gallery(id)}/orden`, { method: "PATCH", body: { revision, ids } }),
+    mainImage: (id, imageId, revision) => send(`${gallery(id)}/${imageId}/principal`, { method: "PATCH", body: { revision } }),
+    removeImage: (id, imageId, revision) => send(`${gallery(id)}/${imageId}`, { method: "DELETE", body: { revision } }),
     products: (query, signal) => send("/productos", { query, signal, includeMeta: true }),
     product: (id, signal) => send(`/productos/${id}`, { signal }),
     saveProduct: (id, body) => send(id ? `/productos/${id}` : "/productos", {
@@ -19,6 +27,21 @@ export function createAdminApi(user, request = apiRequest) {
 }
 
 const messages = {
+  ACTIVE_IMAGE_REQUIRED: "Un producto activo debe conservar una imagen principal aprobada.",
+  GALLERY_STALE: "La galería cambió. Recárgala y vuelve a intentar.",
+  GALLERY_LIMIT: "La galería alcanzó su límite de imágenes.",
+  IMAGE_STORAGE_DISABLED: "El almacenamiento de imágenes aún no está habilitado.",
+  IMAGE_STORAGE_UNAVAILABLE: "El almacenamiento está temporalmente fuera de servicio.",
+  IMAGE_TOO_LARGE: "La imagen supera el límite de 5 MiB.",
+  IMAGE_DIMENSIONS: "La imagen debe medir hasta 4096 × 4096 píxeles.",
+  IMAGE_INVALID: "Usa una imagen JPEG, PNG o WebP estática y sin daños. Si es animada, exporta un solo cuadro.",
+  IMAGE_TYPE: "El contenido debe coincidir con un archivo JPEG, PNG o WebP.",
+  IMAGE_DUPLICATE: "La misma imagen ya está en esta galería.",
+  IMAGE_UPLOAD_RETIRED: "Esta carga se retiró. Selecciona el archivo de nuevo para cargarlo.",
+  IMAGE_BUCKET_MISMATCH: "La referencia corresponde a otra configuración de almacenamiento.",
+  IMAGE_UPLOAD_CONFLICT: "La clave de carga ya corresponde a otro archivo.",
+  IMAGE_BUSY: "Hay otras imágenes procesándose. Reintenta en unos segundos.",
+
   ACTIVE_PRODUCT_FIELDS: "Desactiva el producto antes de cambiar su SKU o de vaciar su descripción.",
   SKU_CONFLICT: "Ya existe un producto con ese SKU.",
   CATEGORY_CONFLICT: "Ya existe una categoría con ese nombre.",

@@ -4,6 +4,7 @@ import { adminErrorMessage } from "../services/api/admin.js";
 import { formatPEN } from "../utils/formatPEN";
 import { useAdminQuery } from "./useAdminQuery.js";
 import ProductForm from "./ProductForm.jsx";
+import AdminImages from "./AdminImages.jsx";
 
 const stateNames = { EN_EDICION: "En edición", ACTIVO: "Activo", INACTIVO: "Inactivo" };
 const defaultFilters = { q: "", categoria: "", estado: "", disponibilidad: "", orden: "recientes" };
@@ -84,6 +85,16 @@ export default function AdminProducts() {
   const meta = query.data?.meta;
   const details = editor?.product;
   const blockers = details?.requisitosPublicacionPendientes ?? [];
+  const refreshPublication = async (id) => {
+    try {
+      const updated = await api.product(id);
+      setEditor((current) => current?.product?.id === updated.id && current.product.version === updated.version
+        ? { product: updated } : current);
+    } catch (failure) {
+      onAccessError(failure);
+      setError(adminErrorMessage(failure));
+    }
+  };
   const listError = query.error || categoryQuery.error;
   return (
     <section className="manage-card">
@@ -107,6 +118,8 @@ export default function AdminProducts() {
               </div>}
               <ProductForm key={details ? `${details.id}:${details.version}` : "new"} product={details}
                 categories={categories} saving={saving} onSave={save} onClose={close} />
+              {details && <AdminImages key={details.id} productId={details.id} api={api}
+                onAccessError={onAccessError} onChanged={() => refreshPublication(details.id)} />}
             </>
           )}
         </div>

@@ -111,3 +111,21 @@
 @media (max-width: 420px) {
   .manage-title { flex-wrap: wrap; }
 }
+
+.manage-gallery { margin-top: 1.25rem; border-top: 1px solid #dbe3ed; padding-top: 1rem; }
+.manage-gallery-grid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 1rem;
+}
+.manage-gallery-grid li { display: grid; align-content: start; gap: .55rem; border-radius: 10px; border: 1px solid #dbe3ed; padding: .65rem; }
+.manage-gallery-grid img, .manage-preview-placeholder { width: 100%; height: 118px; object-fit: contain; border-radius: 6px; background: #eaf0f4; }
+.manage-preview-placeholder { display: grid; place-items: center; color: #526278; text-align: center; }
+.manage-upload { max-width: 570px; border: 2px dashed #a9becb; border-radius: 8px; padding: .75rem; }
+.manage-upload label { display: grid; gap: .4rem; font-weight: 650; }
+.manage-upload small { display: block; margin-top: .35rem; color: #526278; }
+.manage-upload .manage-actions { margin-top: .6rem; overflow-wrap: anywhere; }
+.manage-local-preview { width: 80px; height: 64px; object-fit: contain; background: white; border-radius: 6px; }
+.manage-gallery progress { margin-top: .75rem; width: min(100%, 300px); display: block; }

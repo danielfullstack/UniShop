@@ -7,8 +7,8 @@ const orders = Object.freeze({
 
 const fields = (category) => `p.id_producto, p.nombre, p.sku, p.marca, p.descripcion, p.caracteristicas,
     p.precio, p.stock, p.fecha_creacion, p.especificaciones_tecnicas, p.id_categoria, ${category},
-    ARRAY(SELECT i.url FROM public.imagenes_producto AS i
-        WHERE i.id_producto = p.id_producto ORDER BY i.orden) AS imagenes`;
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('id', i.id_imagen, 'url', i.url) ORDER BY i.orden)
+        FROM public.imagenes_producto AS i WHERE i.id_producto = p.id_producto), '[]'::jsonb) AS imagenes`;
 const publicProducts = `FROM public.productos AS p
     JOIN public.estados_producto AS e USING (id_estado_producto)
     JOIN public.categorias AS c USING (id_categoria)

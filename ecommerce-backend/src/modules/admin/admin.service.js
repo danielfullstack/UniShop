@@ -17,23 +17,27 @@ function current(row, version, resource) {
     return row;
 }
 
-export function createAdminService(database, makeRepository, approvedImages = []) {
+export function createAdminService(database, makeRepository, images) {
     const repo = makeRepository(database);
-    const approved = new Set(approvedImages);
     const transaction = (work) => withTransaction(database, (client) => work(makeRepository(client)));
 
-    const publicationIssues = (row) => {
+    const publicationIssues = async (row, strict = false) => {
         const issues = [];
         if (!row.nombre.trim() || !row.descripcion?.trim() || !sku.safeParse(row.sku).success ||
             !row.id_categoria || !(Number(row.precio) > 0) || !Number.isInteger(row.stock) || row.stock < 0) {
             issues.push('Completa nombre, descripción, SKU, categoría y precio. Verifica las existencias.');
         }
-        if (!approved.has(row.imagen_principal) || row.imagen_principal.split('/')[4] !== row.sku) {
-            issues.push('Se requiere una imagen principal aprobada para este SKU.');
+        try {
+            if (!await images.isApproved(row.id_producto, row.imagen_principal)) {
+                issues.push('Se requiere una imagen principal aprobada para este producto.');
+            }
+        } catch (error) {
+            if (strict || error.code !== 'IMAGE_STORAGE_UNAVAILABLE') throw error;
+            issues.push('No se pudo verificar la imagen principal en el almacenamiento.');
         }
         return issues;
     };
-    const detail = (row) => toAdminProductDetail(row, publicationIssues(row));
+    const detail = async (row, issues) => toAdminProductDetail(row, issues ?? await publicationIssues(row));
 
     async function checkProductFields(repository, input, row) {
         if (row?.estado === 'ACTIVO' && ((input.sku !== undefined && input.sku !== row.sku) ||
@@ -80,13 +84,14 @@ export function createAdminService(database, makeRepository, approvedImages = []
                 if (transitions[product.estado] !== estado) {
                     throw new HttpError(409, 'INVALID_PRODUCT_TRANSITION', 'Ese cambio de estado no está permitido.');
                 }
-                if (estado === 'ACTIVO' && publicationIssues(product).length) {
+                const issues = estado === 'ACTIVO' ? await publicationIssues(product, true) : undefined;
+                if (issues?.length) {
                     throw new HttpError(409, 'PUBLICATION_REQUIREMENTS', 'Completa los requisitos de publicación del producto.');
                 }
                 if (!await repository.setProductState(id, estado)) {
                     throw new HttpError(503, 'ADMIN_UNAVAILABLE', 'Estado de publicación no disponible.');
                 }
-                return detail(await repository.getProduct(id));
+                return detail(await repository.getProduct(id), issues);
             });
         },
         async listCategories() {
