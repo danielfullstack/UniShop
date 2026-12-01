@@ -1,0 +1,35 @@
+# Configuración local y dependencias
+.env
+.env.*
+!ecommerce-backend/.env.example
+!ecommerce-frontend/.env.example
+node_modules/
+
+# Credenciales y claves
+.pgpass
+.pg_service.conf
+.npmrc
+secrets/
+credentials/
+credentials.json
+service-account*.json
+serviceAccount*.json
+*firebase-adminsdk*.json
+*firebase-credentials*.json
+*firebase-service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Respaldos de bases de datos
+*.backup
+*.dump
+
+# Archivos generados por herramientas locales
+application_default_credentials.json
+firebase-debug.log*
+npm-debug.log*
+pg_dump*.sql
+unishop*-3b6.*
+snapshots-privados/
