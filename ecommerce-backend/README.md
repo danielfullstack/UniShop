@@ -276,3 +276,67 @@ La suite `node --test test/original/*.test.js` valida además la lectura del cat
 `catalogo.routes` expone la interfaz, el controlador valida la consulta y el servicio resuelve publicación y errores. El **Repository** concentra SQL y recibe la conexión mediante inyección. El **Adapter** transforma filas y galerías al DTO usado por tarjetas y detalle de React. Esto aplica separación de responsabilidades e inversión de dependencias; la API pública solo expone lectura. React selecciona su repositorio por configuración de desarrollo.
 
 Para consolidar los paneles existentes, primero valida el inventario, resuelve los rechazos y aprueba la correspondencia. Después, incorpora endpoints administrativos de PostgreSQL protegidos por el rol confirmado. Centraliza edición, publicación y movimientos de stock, preservando Firebase Storage como proveedor de archivos. Migra los IDs de favoritos, carritos y checkout antes de habilitar sus escrituras con PostgreSQL. Sustituye las escrituras Firestore por etapas y retira el panel duplicado tras comprobar paridad y un plan de reversión. Mantén una sola fuente de escritura en cada etapa.
+
+### Diseño del panel administrativo unificado
+
+El panel se plantea como una sola ruta de React que reutiliza pantallas de los paneles actuales. Las operaciones comerciales pasarán por Express y PostgreSQL. Firebase Authentication seguirá verificando la identidad y Firebase Storage almacenará las imágenes. La navegación de React se seguirá basando en el perfil obtenido de la API.
+
+| Entrega propuesta | Operación y controles |
+| --- | --- |
+| Lectura administrativa | Exponer una API administrativa separada de la pública, con filtros, paginación y estados incluidos `EN_EDICION` e inactivos. Encadenar `authenticate`, `resolveActiveUser` y `requireRole('ADMINISTRADOR')` antes de acceder al repositorio. |
+| Edición y publicación | Usar esquemas de entrada con campos permitidos y operaciones separadas para editar y publicar. Validar SKU único, categoría, precio, stock y galería autorizada en el servidor. Usar una versión de fila o fecha de última modificación para detectar cambios concurrentes y responder 409 cuando corresponda. |
+| Imágenes | Diseñar una carga autorizada por el backend con ruta por SKU, límites de tamaño y tipos permitidos. Confirmar la existencia del objeto antes de guardar sus metadatos y orden en PostgreSQL. La carga en Storage y la transacción PostgreSQL tienen ciclos separados. Definir limpieza de archivos huérfanos y reintentos antes de activar el flujo. |
+| Inventario y pedidos | Registrar el movimiento y actualizar stock en la misma transacción. Validar transiciones de pedidos y separar las operaciones de pagos. Aplicar roles y titularidad a clientes, cupones, alertas y notificaciones según cada operación. |
+| Indicadores y exportaciones | Usar las vistas y consultas autorizadas de PostgreSQL. Aplicar el mismo filtro por periodo y la misma autorización a gráficos y archivos PDF, Excel y CSV. Excluir datos ficticios y pedidos locales del entorno de producción. |
+
+Antes de retirar `AdminDashboardFB`, verifica paridad de trabajo, prueba al menos el acceso 401/403/200, la separación entre catálogo público y administrativo, conflictos concurrentes, publicación de un borrador sintético y recuperación tras una carga incompleta. El cambio de ruta y la sustitución de escrituras legadas requieren una aprobación separada.
+
+## Recuperación del catálogo original desde Git
+
+La fuente aprobada es `defaultProducts` de `ecommerce-frontend/src/context/ProductContext.jsx` en `918b605`. El manifiesto versionado `database/catalogo-original/productos-918b605.json` conserva los ocho nombres, los precios en PEN, el stock histórico, las etiquetas, las descripciones con las características, la categoría original, la referencia de imagen y el ID legado. `node scripts/catalogo/recover-original.js` regenera la misma salida. Los SKU propuestos siguen la serie `UNISHOP-ORIG-001` a `UNISHOP-ORIG-008`, independiente de los IDs PostgreSQL. Las marcas, los modelos y las especificaciones ausentes quedan sin asignar.
+
+| SKU propuesto | Categoría destino |
+| --- | --- |
+| `UNISHOP-ORIG-001` | Computadoras |
+| `UNISHOP-ORIG-002` | Audífonos, existente |
+| `UNISHOP-ORIG-003` | Celulares |
+| `UNISHOP-ORIG-004` | Mouse, existente |
+| `UNISHOP-ORIG-005` | Teclados, existente |
+| `UNISHOP-ORIG-006` | Monitores |
+| `UNISHOP-ORIG-007` | Muebles |
+| `UNISHOP-ORIG-008` | Almacenamiento |
+
+`database/catalogo-original/001_categorias_originales.sql` contiene las cinco altas propuestas, separado de los scripts aprobados. Usa una transacción al aplicarlo, mediante `psql -v ON_ERROR_STOP=1 --single-transaction`. Detecta nombres equivalentes por espacios y mayúsculas y no agrega duplicados al repetirse. La herramienta verifica correspondencia inequívoca por categoría. Esta fase conserva las 25 tablas y omite 003.
+
+Ejecuta el dry-run con el archivo local de configuración del backend:
+
+```sh
+env -u CATALOG_ORIGINAL_TEST_URL node --env-file=.env scripts/catalogo/migrate-original.js --dry-run
+```
+
+El dry-run solo consulta la base local `unishop_dev` con su rol de aplicación, o la base descartable indicada mediante `CATALOG_ORIGINAL_TEST_URL`. `--apply-test` solo permite escritura en `unishop_original_test` con `unishop_original_test_owner`. El modo `--apply-dev` queda reservado a `unishop_dev` local con `unishop_dev_app` después de validar un respaldo completo mediante restauración aislada. El alta de categorías y la carga de productos se ejecutan en una sola transacción; cualquier conflicto o categoría sin resolver impide confirmar el lote. La marca interna de origen en JSONB y el SKU permiten comprobar la pertenencia de una fila sin asociarla por nombre. La API pública omite esa marca. PostgreSQL genera los IDs y el resultado devuelve ID legado, SKU e ID PostgreSQL para las altas confirmadas o repetidas. El importador deja intactas las filas previamente importadas, incluso si un administrador cambió sus precios o stock. Un SKU ocupado por otro origen o un SKU legado movido requiere revisión.
+
+Las URLs originales están en el manifiesto como evidencia histórica. Solo la lista `imagenesAprobadas` se usa para la galería PostgreSQL. Por ahora está vacía. Mantén el producto en `EN_EDICION` hasta verificar la imagen y confirmar precio, stock y datos. Para los enlaces rotos o sin permiso, usa fotografías propias o archivos suministrados por el fabricante con una autorización explícita. Carga únicamente archivos autorizados a Firebase Storage bajo una ruta por SKU y conserva en PostgreSQL su referencia y orden. La disponibilidad HTTP es independiente de la licencia y de la correspondencia con el producto.
+
+### Importación definitiva y retirada comercial de Firestore
+
+1. Con autorización, respalda `unishop_dev` y prueba la restauración en una base aislada. Confirma las 24 filas ficticias, el perfil administrador por UID y los ocho SKU y categorías. Ejecuta el alta de categorías y repite el dry-run antes de cambiar el mecanismo de escritura para habilitar `unishop_dev`.
+2. Importa en una transacción autorizada, conserva el mapa generado y comprueba que se preservaron precios, stock, descripción, etiquetas y referencias aprobadas. Repite el dry-run para comprobar que todos quedan reconocidos y que los datos ficticios y el administrador se conservaron. Publica por separado, después de completar las revisiones de producto.
+3. Cambia la lectura de `ProductContext` a Express/PostgreSQL y sustituye el observador `onSnapshot` de `FirebaseProductRepository` por recargas controladas de la API. Elimina el adaptador Firestore solo cuando no queden consumidores del formato ni de sus IDs. Revisa carrito, favoritos y cualquier historial local antes de activar el catálogo definitivo.
+4. Sustituye las escrituras de `AdminDashboard` y `AdminDashboardFB` por el futuro panel único con autorización PostgreSQL. En el panel principal, reemplaza la importación desde `localStorage["products"]` y la carga manual por un flujo de revisión de SKU que no copie documentos a Firestore. Conserva Firebase Storage para la carga autorizada de imágenes.
+5. Mantén el checkout PostgreSQL deshabilitado hasta validar un servicio transaccional de pedidos e inventario. El flujo actual llama a `decrementStocks`, que ejecuta una transacción Firestore. Sustituye también `setStock`, `decrementStock` y las altas, ediciones y bajas del repositorio. Retira `getFirestore` de la inicialización del frontend tras eliminar esas llamadas. Conserva `getAuth` y `getStorage`. El inventario Firestore de la fase anterior queda como herramienta de archivo.
+6. Tras el corte, revisa el árbol npm en una rama de pruebas. Los cuatro avisos altos auditados corresponden a gRPC y a la cadena de Firestore de `firebase@12.19.0`. Quitar imports y suscripciones no los elimina del lockfile mientras el paquete `firebase` siga declarando dependencias de Firestore. Evalúa un SDK compatible que deje de traer esa cadena o una versión con el parche de gRPC aceptado por el padre. Valida build, Auth, Storage y `npm audit --omit=dev` antes de sustituir la dependencia.
+
+Las pruebas aisladas de esta recuperación se ejecutan con `node --test test/original/*.test.js`. Exigen una `CATALOG_ORIGINAL_TEST_URL` hacia una instancia local descartable con 001, 002, catálogos, permisos y las cinco categorías del archivo independiente, además de las filas sintéticas de control de la suite. La migración 003 queda fuera.
+
+### Verificación de la Fase 3B.6
+
+Se restauró el respaldo completo en una instancia PostgreSQL 16.15 aislada. Coincidieron el contenido de las 25 tablas, el esquema, los permisos de los objetos y los valores de las 25 secuencias. La carga ensayada con el rol de aplicación fue idempotente. En `unishop_dev` se confirmó una sola transacción con cinco categorías nuevas y ocho productos en `EN_EDICION`.
+
+| Verificación | Resultado |
+| --- | --- |
+| Recuento | 13 categorías, 32 productos y 24 productos ficticios activos conservados. |
+| Integridad | 35 claves foráneas, 10 vistas, 8 triggers y 3 funciones. El administrador activo y las filas de las otras 23 tablas se conservaron. Avanzaron solo las secuencias de categorías y productos. |
+| Correspondencia | IDs legados 1 a 8, SKU `UNISHOP-ORIG-001` a `UNISHOP-ORIG-008` e IDs PostgreSQL 25 a 32, respectivamente. |
+| Comprobación posterior | Los ocho registros devolvieron `sin_cambios` en el dry-run. `/health/ready` devolvió HTTP 200, el listado público mostró 24 productos y el detalle de cada borrador devolvió HTTP 404. |
+| Galería y publicación | Los ocho productos quedaron en edición con la galería vacía, a la espera de referencias autorizadas. |

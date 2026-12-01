@@ -1,0 +1,134 @@
+{
+  "origen": "unishop-default-products-918b605",
+  "moneda": "PEN",
+  "productos": [
+    {
+      "idLegado": 1,
+      "sku": "UNISHOP-ORIG-001",
+      "nombre": "Laptop Gamer",
+      "precio": 3500,
+      "stock": 5,
+      "etiquetas": [
+        "gaming",
+        "alto rendimiento"
+      ],
+      "descripcion": "Laptop para juegos exigentes con grafica dedicada y pantalla de 144 Hz.",
+      "imagen": "https://dlcdnwebimgs.asus.com/gain/1387056a-60c6-4579-a3f7-ccf65affd7fa/",
+      "categoriaOriginal": "Computadoras",
+      "categoriaDestino": "Computadoras",
+      "imagenesAprobadas": []
+    },
+    {
+      "idLegado": 2,
+      "sku": "UNISHOP-ORIG-002",
+      "nombre": "Auriculares Inalambricos",
+      "precio": 250,
+      "stock": 18,
+      "etiquetas": [
+        "inalambrico",
+        "bluetooth"
+      ],
+      "descripcion": "Auriculares con cancelacion pasiva de ruido y 30 horas de bateria.",
+      "imagen": "https://pe.tiendasishop.com/cdn/shop/files/JBLT770NCBLKAM.webp?v=1755186506",
+      "categoriaOriginal": "Audio",
+      "categoriaDestino": "Audífonos",
+      "imagenesAprobadas": []
+    },
+    {
+      "idLegado": 3,
+      "sku": "UNISHOP-ORIG-003",
+      "nombre": "Smartphone Pro",
+      "precio": 2200,
+      "stock": 10,
+      "etiquetas": [
+        "android",
+        "alta gama"
+      ],
+      "descripcion": "Pantalla AMOLED, 256 GB de almacenamiento y camara triple.",
+      "imagen": "https://images.philips.com/is/image/philipsconsumer/d0c4e6ec07484c8eb473b1cb006d08d6?$pnglarge$&wid=960",
+      "categoriaOriginal": "Celulares",
+      "categoriaDestino": "Celulares",
+      "imagenesAprobadas": []
+    },
+    {
+      "idLegado": 4,
+      "sku": "UNISHOP-ORIG-004",
+      "nombre": "Mouse RGB",
+      "precio": 120,
+      "stock": 25,
+      "etiquetas": [
+        "gaming",
+        "rgb"
+      ],
+      "descripcion": "Sensor de 12 000 DPI y efectos de iluminacion personalizables.",
+      "imagen": "https://promart.vteximg.com.br/arquivos/ids/5813050-1000-1000/image-b16932d868c74242978796ba2205bbcb.jpg?v=637877187998770000",
+      "categoriaOriginal": "Accesorios",
+      "categoriaDestino": "Mouse",
+      "imagenesAprobadas": []
+    },
+    {
+      "idLegado": 5,
+      "sku": "UNISHOP-ORIG-005",
+      "nombre": "Teclado Mecanico",
+      "precio": 400,
+      "stock": 12,
+      "etiquetas": [
+        "mecanico",
+        "rgb"
+      ],
+      "descripcion": "Interruptores blue y estructura de aluminio con apoyo para muneca.",
+      "imagen": "https://akl.com.pe/1187-large_default/teclado-mecanico-antryx-xtreme-zigra-blu.jpg",
+      "categoriaOriginal": "Accesorios",
+      "categoriaDestino": "Teclados",
+      "imagenesAprobadas": []
+    },
+    {
+      "idLegado": 6,
+      "sku": "UNISHOP-ORIG-006",
+      "nombre": "Monitor 27 Pulgadas",
+      "precio": 950,
+      "stock": 7,
+      "etiquetas": [
+        "144hz",
+        "hdr"
+      ],
+      "descripcion": "Monitor IPS con resolucion 2K ideal para trabajo y juego.",
+      "imagen": "https://m.media-amazon.com/images/I/71wMLqmQN3L._AC_SL1500_.jpg",
+      "categoriaOriginal": "Monitores",
+      "categoriaDestino": "Monitores",
+      "imagenesAprobadas": []
+    },
+    {
+      "idLegado": 7,
+      "sku": "UNISHOP-ORIG-007",
+      "nombre": "Silla Ergonomica",
+      "precio": 650,
+      "stock": 9,
+      "etiquetas": [
+        "ergonomia",
+        "oficina"
+      ],
+      "descripcion": "Silla con soporte lumbar ajustable y espuma de alta densidad.",
+      "imagen": "https://m.media-amazon.com/images/I/71dK46z9dML._AC_SL1500_.jpg",
+      "categoriaOriginal": "Muebles",
+      "categoriaDestino": "Muebles",
+      "imagenesAprobadas": []
+    },
+    {
+      "idLegado": 8,
+      "sku": "UNISHOP-ORIG-008",
+      "nombre": "Disco SSD 1TB",
+      "precio": 480,
+      "stock": 16,
+      "etiquetas": [
+        "ssd",
+        "rapido"
+      ],
+      "descripcion": "Unidad NVMe con velocidades de lectura de hasta 3 500 MB por segundo.",
+      "imagen": "https://m.media-amazon.com/images/I/71S+o+ky8wL._AC_SL1500_.jpg",
+      "categoriaOriginal": "Almacenamiento",
+      "categoriaDestino": "Almacenamiento",
+      "imagenesAprobadas": []
+    }
+  ]
+}
