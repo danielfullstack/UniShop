@@ -1,0 +1,24 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { errorHandler } from './middleware/errorHandler.js';
+import { notFound } from './middleware/notFound.js';
+import { healthRoutes } from './routes/health.routes.js';
+import { userRoutes } from './modules/usuarios/usuario.routes.js';
+import { log } from './shared/log.js';
+
+export function createApp({ database, corsOrigin, verifyToken, logger = log }) {
+    const app = express();
+    app.disable('x-powered-by');
+    app.use(helmet());
+    app.use(cors({
+        origin: (origin, callback) => callback(null, origin === corsOrigin),
+        methods: ['GET', 'HEAD', 'POST', 'PATCH', 'OPTIONS'],
+    }));
+    app.use(express.json({ limit: '32kb', inflate: false }));
+    app.use('/api/v1/health', healthRoutes(database));
+    app.use('/api/v1', userRoutes(database, verifyToken));
+    app.use(notFound);
+    app.use(errorHandler(logger));
+    return app;
+}
