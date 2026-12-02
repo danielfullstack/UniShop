@@ -98,3 +98,18 @@ Rutas administrativas propuestas bajo `/api/v1/admin/inicio` para leer borradore
 Ejecuta `npm run lint`, `npm run build` y `node --test test/*.test.mjs`. Para la revisión visual configura `VITE_API_URL` con un backend aislado, una cuenta en Auth Emulator y un catálogo sintético con productos activos, reservados, con stock y agotados. Prueba las rutas comerciales en Chromium a 320, 360, 390, 768, 1024, 1440 y 1920 px. Comprueba controles de carrusel con teclado y movimiento reducido, menú de categorías, búsqueda, precios, imágenes, sesión y ausencia de desplazamiento horizontal del documento.
 
 La línea base de 4C fue de 909,81 kB minificados y 277,46 kB gzip en el bloque de entrada. El build de 4D.2 produjo 886,75 kB minificados y 272,85 kB gzip en ese bloque. En esta fase se cargan bajo demanda el listado y la ficha comercial, Checkout y las pantallas administrativas de productos, categorías e inventario. El carrusel reserva su espacio y prioriza la primera foto con una variante más ligera para móvil. Los demás medios se cargan de forma diferida. La división de Firestore, Analytics y Storage de Firebase Auth queda para la optimización general de 4D.6.
+
+## Catálogo y detalle 4D.3
+
+La ruta `/catalogo` consulta doce productos por página. La búsqueda, los filtros y el orden se aplican en Express y PostgreSQL. La URL conserva `q`, `categoria`, `marca`, `precioMin`, `precioMax`, `disponibilidad`, `oferta`, `orden` y `pagina`. Aplicar filtros, buscar o cambiar el orden vuelve a la página inicial. Regresar o recargar conserva la selección de la URL. La búsqueda se envía al confirmar y las solicitudes obsoletas se cancelan. El panel móvil puede abrirse desde el teclado y cerrarse con Escape.
+
+- `GET /api/v1/marcas` devuelve `{data: [{nombre}]}` con marcas no vacías de productos activos, sin duplicados que difieran solo en mayúsculas o espacios exteriores.
+- `GET /api/v1/productos` mantiene su contrato de filtros, resultados y metadatos de paginación. La vista combina los filtros existentes y sus consultas usan parámetros.
+- `GET /api/v1/productos/:id` agrega `relacionados` con hasta cuatro productos. Cada resultado requiere una relación activa y un producto destino publicado. El detalle obtiene ambas partes en la misma consulta. Los productos inexistentes o reservados conservan HTTP 404.
+- Las referencias canónicas de Storage se convierten a rutas públicas de Express. Se omiten alias de objetos gestionados, URLs firmadas y metadatos internos de las especificaciones. Las imágenes públicas heredadas sin credenciales conservan el contrato existente.
+
+La ficha proporciona miniaturas, ampliación en un diálogo nativo con Escape y foco de retorno, SKU, disponibilidad y campos legibles para especificaciones anidadas. La cantidad representa una consulta local limitada al stock. No se envía a un carrito ni reserva unidades.
+
+Para probar el flujo visual, utiliza Auth Emulator, Storage simulado y PostgreSQL descartable con más de doce productos publicados, marcas, un producto agotado, algún producto reservado, dos fotos en una ficha y relaciones activas e inactivas. Comprueba la URL al aplicar filtros, el cambio de orden, la paginación, el regreso del foco al cerrar la galería, una ficha 404 y la recuperación al restablecer la conexión.
+
+La regresión de navegador reside en `test/storefront.browser.mjs`. Invoca `verifyStorefrontLayout(page, { origin, productId, name, width })` con la ficha sintética de dos fotos gestionadas y Chromium en cada ancho.
