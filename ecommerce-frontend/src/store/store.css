@@ -201,3 +201,12 @@
   .store-benefits a { justify-content: flex-start; padding-inline: .85rem; }
   .store-benefits a + a { border-left: 0; }
 }
+
+.store-home .store-editorial-skeleton {
+  border-radius: var(--store-radius);
+  background: #e9eef6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .store-editorial-skeleton { animation: store-editorial-loading 1.5s ease-in-out infinite alternate; }
+  @keyframes store-editorial-loading { to { opacity: .55; } }
+}

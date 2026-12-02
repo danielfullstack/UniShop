@@ -5,7 +5,7 @@ import StoreIcon from "./StoreIcon.jsx";
 import { bannerTarget } from "./storeData.js";
 
 export default function StoreCarousel({ slides, autoplay = true }) {
-  const items = slides.filter((slide) => bannerTarget(slide.target)).sort((a, b) => a.order - b.order);
+  const items = slides.filter((slide) => !slide.target || bannerTarget(slide.target)).sort((a, b) => a.order - b.order);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState(false);
@@ -54,8 +54,8 @@ export default function StoreCarousel({ slides, autoplay = true }) {
       <div className="store-slide-copy">
         {slide.kicker && <span className="store-hero-label">{slide.kicker}</span>}
         <h1>{slide.title}</h1>
-        <p>{slide.subtitle}</p>
-        <Link className="store-button" to={bannerTarget(slide.target)}>{slide.action} <StoreIcon name="chevron" size={18} /></Link>
+        {slide.subtitle && <p>{slide.subtitle}</p>}
+        {slide.action && bannerTarget(slide.target) && <Link className="store-button" to={bannerTarget(slide.target)}>{slide.action} <StoreIcon name="chevron" size={18} /></Link>}
       </div>
     </div>
     {count > 1 && <>

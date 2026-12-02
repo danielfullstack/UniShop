@@ -4,7 +4,26 @@ export function createAdminApi(user, request = apiRequest) {
   const send = (path, options) => request("/admin" + path, { user, ...options });
   const gallery = (id) => `/productos/${id}/imagenes`;
   const movements = (id) => `/inventario/productos/${id}/movimientos`;
+  const draft = (id) => `/cms/borradores/${id}`;
   return {
+    cmsPublication: (signal) => send("/cms/publicacion", { signal }),
+    cmsPublish: (id, version, versionPortada) => send(`${draft(id)}/publicar`, {
+      method: "POST", body: { versionPortada }, ifMatch: version,
+    }),
+    cmsRestore: (id) => send(`/cms/historial/${id}/recuperar`, { method: "POST" }),
+    cmsDrafts: (signal) => send("/cms/borradores", { signal }),
+    cmsDraft: (id, signal) => send(draft(id), { signal }),
+    cmsCreate: () => send("/cms/borradores", { method: "POST" }),
+    cmsSave: (id, version, banner, body) => send(`${draft(id)}/banners${banner ? `/${banner}` : ""}`, {
+      method: banner ? "PATCH" : "POST", body, ifMatch: version,
+    }),
+    cmsRemove: (id, version, banner) => send(`${draft(id)}/banners/${banner}`, { method: "DELETE", ifMatch: version }),
+    cmsOrder: (id, version, body) => send(`${draft(id)}/orden`, { method: "PATCH", body, ifMatch: version }),
+    cmsResources: (signal) => send("/cms/recursos", { signal }),
+    cmsUpload: (file, idempotencyKey) => send("/cms/recursos", { method: "POST", file, idempotencyKey }),
+    cmsReconcile: (id) => send(`/cms/recursos/${id}/reconciliacion`, { method: "POST" }),
+    cmsImage: (id, signal) => send(`/cms/recursos/${id}/archivo`, { responseType: "blob", signal }),
+
     inventory: (query, signal) => send("/inventario", { query, signal, includeMeta: true }),
     inventorySummary: (signal) => send("/inventario/indicadores", { signal }),
     stockAlerts: (query, signal) => send("/inventario/alertas", { query, signal, includeMeta: true }),
@@ -33,6 +52,12 @@ export function createAdminApi(user, request = apiRequest) {
 }
 
 const messages = {
+  CMS_DISABLED: "Contenido web no está habilitado en este entorno.",
+  CMS_CONFLICT: "El borrador cambió o la clave de carga está en conflicto. Recarga antes de continuar.",
+  CMS_INVALID: "Revisa los campos, las imágenes y el límite de la sección.",
+  CMS_STORAGE_UNAVAILABLE: "No se pudo confirmar la imagen. Reintenta el mismo archivo o reconcilia la carga.",
+  CMS_MEDIA_CONFLICT: "La imagen no supera la verificación de seguridad.",
+
   STALE_INVENTORY: "El inventario cambió. Consulta el historial antes de repetir el movimiento.",
   INVENTORY_RANGE: "El stock resultante está fuera del rango permitido.",
   INVENTORY_UNCHANGED: "El conteo coincide con el stock actual.",
@@ -61,6 +86,7 @@ const messages = {
 };
 
 export function adminErrorMessage(error) {
+  if (["CMS_PUBLICATION_INVALID", "CMS_PUBLICATION_DISABLED"].includes(error?.code)) return error.message;
   if (Object.hasOwn(messages, error?.code)) return messages[error.code];
   switch (error?.status) {
     case 400: return "Revisa los campos del formulario o los filtros.";

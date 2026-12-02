@@ -12,7 +12,8 @@ function start(config) {
     const imageStorage = config.images.bucket ? createFirebaseImageStorage(config.images.bucket) : undefined;
     const app = createApp({
         database: pool, corsOrigin: config.corsOrigin, verifyToken,
-        imageStorage, imageSecret: config.images.secret, imageLimit: config.images.limit,
+        imageStorage, imageSecret: config.images.secret, imageLimit: config.images.limit, cmsEnabled: config.cmsEnabled,
+        cmsPublicationEnabled: config.cmsPublicationEnabled,
     });
     const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, app);
     let stopping = false;

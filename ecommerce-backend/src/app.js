@@ -8,9 +8,10 @@ import { userRoutes } from './modules/usuarios/usuario.routes.js';
 import { catalogRoutes } from './modules/catalogo/catalogo.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { createImageService } from './modules/imagenes/image.service.js';
+import { cmsPublicRoutes } from './modules/cms/cms.public.routes.js';
 import { log } from './shared/log.js';
 
-export function createApp({ database, corsOrigin, verifyToken, imageStorage, imageSecret, imageLimit, logger = log }) {
+export function createApp({ database, corsOrigin, verifyToken, imageStorage, imageSecret, imageLimit, cmsEnabled = false, cmsPublicationEnabled = false, logger = log }) {
     const app = express();
     const images = createImageService({ database, storage: imageStorage, secret: imageSecret, limit: imageLimit, logger });
     app.disable('x-powered-by');
@@ -23,7 +24,8 @@ export function createApp({ database, corsOrigin, verifyToken, imageStorage, ima
     app.use('/api/v1/health', healthRoutes(database));
     app.use('/api/v1', userRoutes(database, verifyToken));
     app.use('/api/v1', catalogRoutes(database, images));
-    app.use('/api/v1/admin', adminRoutes(database, verifyToken, images));
+    app.use('/api/v1/inicio', cmsPublicRoutes(database, { enabled: cmsEnabled && cmsPublicationEnabled, storage: imageStorage, secret: imageSecret }));
+    app.use('/api/v1/admin', adminRoutes(database, verifyToken, images, { enabled: cmsEnabled, publicationEnabled: cmsPublicationEnabled, storage: imageStorage, secret: imageSecret }));
     app.use(notFound);
     app.use(errorHandler(logger));
     return app;

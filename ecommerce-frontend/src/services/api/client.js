@@ -27,7 +27,7 @@ function endpointFor(baseUrl, path, query) {
 export function createApiClient(baseUrl, fetcher = globalThis.fetch) {
   return async function request(path, {
     user, method = "GET", body, signal, query, includeMeta = false, forceRefresh = false,
-    file, idempotencyKey, responseType = "json",
+    file, idempotencyKey, ifMatch, responseType = "json",
   } = {}) {
     const endpoint = endpointFor(baseUrl, path, query);
 
@@ -35,6 +35,7 @@ export function createApiClient(baseUrl, fetcher = globalThis.fetch) {
       signal?.throwIfAborted();
       const headers = { Accept: responseType === "blob" ? "image/webp,image/png,image/jpeg" : "application/json" };
       if (user) headers.Authorization = `Bearer ${await user.getIdToken(refresh)}`;
+      if (ifMatch !== undefined) headers["If-Match"] = `"${ifMatch}"`;
       if (body !== undefined) headers["Content-Type"] = "application/json";
       if (file) {
         headers["Content-Type"] = file.type;

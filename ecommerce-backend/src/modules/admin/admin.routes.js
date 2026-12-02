@@ -5,6 +5,7 @@ import { createUserRepository } from '../usuarios/usuario.repository.js';
 import { createUserService } from '../usuarios/usuario.service.js';
 import { adminImageRoutes } from '../imagenes/image.routes.js';
 import { registerInventoryRoutes } from '../inventario/inventory.controller.js';
+import { cmsRoutes } from '../cms/cms.routes.js';
 import { createAdminController } from './admin.controller.js';
 import { createAdminRepository } from './admin.repository.js';
 import { createAdminService } from './admin.service.js';
@@ -28,7 +29,7 @@ function adminErrors(error, _req, _res, next) {
     return next(error);
 }
 
-export function adminRoutes(database, verifyToken, images) {
+export function adminRoutes(database, verifyToken, images, cms) {
     const router = Router();
     const users = createUserService(createUserRepository(database));
     const admin = createAdminController(createAdminService(database, createAdminRepository, images));
@@ -46,6 +47,7 @@ export function adminRoutes(database, verifyToken, images) {
     router.get('/categorias', admin.listCategories);
     router.post('/categorias', admin.createCategory);
     router.patch('/categorias/:id', admin.updateCategory);
+    router.use('/cms', cmsRoutes(database, cms));
     router.use(adminImageRoutes(images));
     registerInventoryRoutes(router, database);
     router.use(adminErrors);

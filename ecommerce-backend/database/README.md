@@ -158,3 +158,8 @@ La conexión autenticada de `unishop_dev_app` confirmó los conteos, la revocaci
 En las tablas originales se observaron 7 usuarios, 32 productos, 7 movimientos y 7 alertas. Laptop Gamer conservó el estado ACTIVO, stock 5 y las imágenes en orden 2, 1 y 3.
 
 La comprobación posterior como propietario confirmó el puntero vacío, las demás tablas CMS vacías y la misma huella de public. La transacción de solo lectura terminó con ROLLBACK.
+
+
+## Migración operativa 007
+
+Después de 001, 002 y 004–006, [007](migrations/007_contenido_web_permisos.sql) habilita exclusivamente las operaciones privadas del editor en `unishop_dev`. Sigue el [procedimiento de respaldo, instalación y desactivación](../docs/cms-permisos-operativos-4d4b1.md). El recorrido general desde cero conserva el CMS cerrado y termina en 006. El ensayo descartable de 007 usa un punto de entrada separado con guardas de destino.

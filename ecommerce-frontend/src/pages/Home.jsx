@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { apiAssetUrl, apiRequest } from "../services/api/client.js";
 import { Link } from "react-router-dom";
 import { apiProductRepository } from "../repositories/ApiProductRepository.js";
 import EditorialBanner from "../store/EditorialBanner.jsx";
@@ -6,9 +8,11 @@ import StoreIcon from "../store/StoreIcon.jsx";
 import StoreState from "../store/StoreState.jsx";
 import StoreProductCard from "../store/StoreProductCard.jsx";
 import { catalogBrands, catalogLink, categoryIcon, featuredCategories } from "../store/storeData.js";
+import { editorialState } from "../store/editorialState.js";
 import { gamingBanner, slides, tiles } from "../store/editorialContent.js";
 import { useStoreCategories, useStoreRequest } from "../store/storeContext.js";
 
+const editorial = (signal) => apiRequest("/inicio", { signal });
 const featured = (signal) => apiProductRepository.list({ limite: 12 }, signal);
 const offers = (signal) => apiProductRepository.list({ limite: 4, discountOnly: true }, signal);
 const benefits = [
@@ -32,6 +36,23 @@ function ProductRow({ products }) {
 }
 
 export default function Home() {
+  const [editorialError, setEditorialError] = useState(false);
+  const editorialRequest = useStoreRequest(editorial);
+  const editorialStatus = editorialState(editorialRequest, editorialError);
+  const loadingEditorial = editorialStatus === "loading";
+  const published = editorialStatus === "published" ? editorialRequest.data : [];
+  const editorialBlock = (type) => published.filter((item) => item.tipo === type).map((item) => ({
+    id: item.id, order: item.orden, kicker: item.rotulo, title: item.titulo, subtitle: item.subtitulo,
+    target: item.destino, action: item.boton,
+    image: {
+      desktop: apiAssetUrl(`/inicio/imagenes/${item.escritorio}`),
+      mobile: apiAssetUrl(`/inicio/imagenes/${item.movil}`),
+      alt: item.altEscritorio, mobileAlt: item.altMovil, onError: () => setEditorialError(true),
+    },
+  }));
+  const carousel = editorialBlock("CARRUSEL");
+  const secondary = editorialBlock("BANNERS_SECUNDARIOS");
+  const middle = editorialBlock("BANNER_INTERMEDIO");
   const categories = useStoreCategories();
   const featuredRequest = useStoreRequest(featured);
   const offersRequest = useStoreRequest(offers);
@@ -43,12 +64,17 @@ export default function Home() {
     ...productList.filter((product) => offeredIds.has(product.id))].slice(0, 4);
 
   return <div className="store-shell store-home">
-    <div className="store-editorial-grid">
-      <StoreCarousel slides={slides} />
-      <div className="store-side-banners">
-        {tiles.map((banner) => <EditorialBanner key={banner.id} banner={banner} className={`store-tile store-tile--${banner.theme}`} />)}
+    {loadingEditorial ? <div className="store-editorial-grid" role="status" aria-label="Cargando portada">
+      <div className="store-carousel store-editorial-skeleton" aria-hidden="true" />
+      <div className="store-side-banners" aria-hidden="true">
+        {tiles.map((banner) => <div key={banner.id} className={`store-tile store-tile--${banner.theme} store-editorial-skeleton`} />)}
       </div>
-    </div>
+    </div> : <div className="store-editorial-grid">
+      <StoreCarousel slides={carousel.length ? carousel : slides} />
+      <div className="store-side-banners">
+        {(secondary.length ? secondary : tiles).map((banner) => <EditorialBanner key={banner.id} banner={banner} className={`store-tile store-tile--${banner.theme ?? "blue"}`} />)}
+      </div>
+    </div>}
 
     <section className="store-section store-category-section" aria-label="Categorías destacadas">
       <StoreState request={categories} label="las categorías" empty="Todavía no hay categorías disponibles.">
@@ -70,7 +96,8 @@ export default function Home() {
       <ul>{brands.map((brand) => <li key={brand}><Link to={catalogLink({ marca: brand })}>{brand}</Link></li>)}</ul>
     </section>}
 
-    <EditorialBanner banner={gamingBanner} className="store-wide-banner" />
+    {loadingEditorial ? <div className="store-wide-banner store-editorial-skeleton" aria-hidden="true" />
+      : <EditorialBanner banner={middle[0] ?? gamingBanner} className="store-wide-banner" />}
 
     <section className="store-section">
       <SectionHeading title="Productos destacados" icon="star" to={catalogLink()} action="Ver más productos" />

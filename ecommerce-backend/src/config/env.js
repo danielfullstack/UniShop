@@ -22,6 +22,8 @@ const environment = z.object({
     DATABASE_URL: z.string().optional(),
     FIREBASE_PROJECT_ID: z.string().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/).optional(),
     FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
+    CMS_PUBLICATION_ENABLED: z.enum(['true', 'false']).default('false'),
+    CMS_WEB_ENABLED: z.enum(['true', 'false']).default('false'),
     IMAGE_STORAGE_BUCKET: z.string().regex(imageBucketPattern).optional(),
     IMAGE_STORAGE_ATTESTATION_KEY: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
     IMAGE_STORAGE_MAX_PER_PRODUCT: z.string().regex(/^\d{1,2}$/).transform(Number).pipe(z.number().int().min(1).max(30)).prefault('8'),
@@ -132,6 +134,8 @@ export function readConfig(source = process.env) {
     return {
         host: env.HOST, port: env.PORT, corsOrigin: env.CORS_ORIGIN, db: { ...db, max: env.DB_POOL_MAX },
         firebase: { projectId, emulatorHost },
+        cmsPublicationEnabled: env.CMS_PUBLICATION_ENABLED === 'true',
+        cmsEnabled: env.CMS_WEB_ENABLED === 'true',
         images: { bucket, secret, limit: env.IMAGE_STORAGE_MAX_PER_PRODUCT },
     };
 }

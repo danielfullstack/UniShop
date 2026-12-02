@@ -21,6 +21,7 @@ import "./store/store.css";
 const StoreCatalog = lazy(() => import("./store/StoreCatalog.jsx"));
 const StoreDetail = lazy(() => import("./store/StoreDetail.jsx"));
 const Checkout = lazy(() => import("./pages/Checkout"));
+const AdminCms = lazy(() => import("./admin/AdminCms"));
 const AdminInventory = lazy(() => import("./admin/AdminInventory"));
 const AdminProducts = lazy(() => import("./admin/AdminProducts"));
 const AdminCategories = lazy(() => import("./admin/AdminCategories"));
@@ -51,6 +52,7 @@ function App() {
             <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>}>
               <Route index element={<Navigate to="productos" replace />} />
               <Route path="productos" element={<AdminProducts />} />
+              <Route path="contenido-web" element={<AdminCms />} />
               <Route path="inventario" element={<AdminInventory />} />
               <Route path="categorias" element={<AdminCategories />} />
               {adminModules.filter(([, , enabled]) => !enabled).map(([path, name]) => (
