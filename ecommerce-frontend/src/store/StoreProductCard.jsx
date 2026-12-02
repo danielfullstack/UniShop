@@ -4,11 +4,11 @@ import { formatPEN } from "../utils/formatPEN.js";
 import StoreIcon from "./StoreIcon.jsx";
 import { priceDisplay } from "./storeData.js";
 
-export function ProductPhoto({ src, name, eager = false }) {
+export function ProductPhoto({ src, name, eager = false, priority = false }) {
   const [failed, setFailed] = useState(false);
   return <div className="store-product-photo">
     {src && !failed ? <img src={src} alt={name} width="240" height="180" decoding="async"
-      loading={eager ? "eager" : "lazy"} onError={() => setFailed(true)} /> :
+      loading={eager ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} referrerPolicy="no-referrer" onError={() => setFailed(true)} /> :
       <span className="store-photo-placeholder"><StoreIcon name="box" size={32} /><span>Sin imagen</span></span>}
   </div>;
 }

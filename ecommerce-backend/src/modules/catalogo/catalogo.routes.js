@@ -10,6 +10,7 @@ export function catalogRoutes(database, images) {
     router.get('/productos', controller.list);
     router.get('/productos/:id', controller.get);
     router.get('/productos/:id/imagenes/:imageId/archivo', createImageController(images).publicAsset);
+    router.get('/marcas', controller.brands);
     router.get('/categorias', controller.categories);
     return router;
 }

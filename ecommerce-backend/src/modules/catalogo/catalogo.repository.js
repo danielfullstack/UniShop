@@ -61,9 +61,28 @@ export function createCatalogRepository(database) {
 
         async get(id) {
             const { rows } = await database.query(
-                `SELECT ${fields('c.nombre AS categoria')} ${publicProducts} AND p.id_producto = $1`, [id],
+                `SELECT ${fields('c.nombre AS categoria')}, COALESCE((
+                    SELECT jsonb_agg(related ORDER BY related.nombre, related.id_producto)
+                    FROM (
+                        SELECT ${fields('c.nombre AS categoria')} ${publicProducts}
+                            AND EXISTS (
+                                SELECT 1 FROM public.productos_relacionados r
+                                WHERE r.id_producto = $1 AND r.id_producto_relacionado = p.id_producto AND r.activo
+                            )
+                        ORDER BY p.nombre, p.id_producto
+                        LIMIT 4
+                    ) related
+                ), '[]'::jsonb) AS relacionados
+                ${publicProducts} AND p.id_producto = $1`, [id],
             );
             return rows[0];
+        },
+
+        async brands() {
+            const { rows } = await database.query(`SELECT min(btrim(p.marca)) AS nombre
+                ${publicProducts} AND nullif(btrim(p.marca), '') IS NOT NULL
+                GROUP BY lower(btrim(p.marca)) ORDER BY lower(btrim(p.marca))`);
+            return rows;
         },
 
         async categories() {

@@ -34,7 +34,10 @@ export function createCatalogService(repository) {
         async get(id) {
             const product = await read(() => repository.get(id));
             if (!product) throw new HttpError(404, 'PRODUCT_NOT_FOUND', 'Producto no encontrado.');
-            return toCatalogProduct(product);
+            return { ...toCatalogProduct(product), relacionados: (product.relacionados ?? []).map(toCatalogProduct) };
+        },
+        brands() {
+            return read(() => repository.brands());
         },
         categories() {
             return read(() => repository.categories());

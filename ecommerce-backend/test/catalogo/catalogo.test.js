@@ -94,6 +94,10 @@ test('catálogo e importación en PostgreSQL aislado', async (t) => {
     await owner.query('UPDATE public.productos SET id_estado_producto = 2 WHERE id_producto = ANY($1::int[])',
         [[keys['doc-teclado'], keys['doc-mouse']]]);
     await owner.query('UPDATE public.productos SET precio_anterior = 29.90 WHERE id_producto = $1', [keys['doc-teclado']]);
+    await owner.query(`INSERT INTO public.productos_relacionados
+        (id_producto, id_producto_relacionado, id_tipo_relacion, activo)
+        VALUES ($1, $2, 1, true), ($1, $3, 1, true), ($2, $1, 1, false)`,
+    [keys['doc-teclado'], keys['doc-mouse'], keys['doc-inactivo']]);
     const base = await serve(t, app);
     const get = async (path, status = 200) => {
         const response = await fetch(base + path);
@@ -124,6 +128,16 @@ test('catálogo e importación en PostgreSQL aislado', async (t) => {
     }
     const marca = encodeURIComponent(data[0].marca.toUpperCase());
     assert.deepEqual((await get('/productos?categoria=1&marca=' + marca)).data.map(({ id }) => id), [data[0].id]);
+    const brandOptions = (await get('/marcas')).data;
+    assert.deepEqual(brandOptions, [{ nombre: data[0].marca.trim() }]);
+    const combined = await get('/productos?' + new URLSearchParams({
+        q: 'teclado', categoria: '1', marca: data[0].marca.toUpperCase(), precioMin: '20',
+        precioMax: '25', disponibilidad: 'disponible', oferta: 'true', orden: 'precio_desc', limite: '1',
+    }));
+    assert.deepEqual(combined.data.map(({ id }) => id), [data[0].id]);
+    assert.deepEqual(combined.meta, { pagina: 1, limite: 1, total: 1, paginas: 1 });
+    assert.deepEqual((await get('/productos/' + data[0].id)).data.relacionados.map(({ id }) => id), [data[1].id]);
+    assert.deepEqual((await get('/productos/' + data[1].id)).data.relacionados, []);
     assert.equal((await get('/productos?disponibilidad=agotado')).data[0].stock, 0);
     assert.equal((await get('/productos?q=' + encodeURIComponent("' OR 1=1 --"))).data.length, 0);
     for (const path of ['/productos?orden=sql', '/productos?pagina=0', '/productos/01', '/productos/2147483648',

@@ -63,6 +63,12 @@ function parseStorageAlias(value, normalizePath = false) {
     return { bucket: name, key: object, generation };
 }
 
+const managedKey = new RegExp(`^${key}$`);
+
+export function isManagedStorageAlias(value) {
+    return [parseStorageAlias(value), parseStorageAlias(value, true)].some((ref) => ref && managedKey.test(ref.key));
+}
+
 export function mayReferenceImage(value, bucketName, objectName, generation) {
     const matches = (ref) => ref?.bucket === bucketName && ref.key === objectName &&
         (ref.generation === null || ref.generation === generation);

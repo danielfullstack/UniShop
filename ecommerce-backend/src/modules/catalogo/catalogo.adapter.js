@@ -1,13 +1,17 @@
-import { assetPath, parseImageReference } from '../imagenes/image.reference.js';
+import { assetPath, isManagedStorageAlias, parseImageReference } from '../imagenes/image.reference.js';
+
+const privateKey = /^(?:token|accesstoken|signature|generation|generacion|hmac|attestation|atestacion|privatekey|credential|credentials)$/i;
+const signatureParameter = /^(?:token|access_token|signature|generation|hmac|x-goog-|x-amz-)/i;
 
 function imageUrl(reference) {
     try {
         const url = new URL(reference);
-        if (url.protocol === 'https:' && !url.username && !url.password &&
-            ![...url.searchParams.keys()].some((key) => /^(?:token|access_token|signature|x-goog-|x-amz-)/i.test(key))) {
+        if (isManagedStorageAlias(reference)) return null;
+        if (url.protocol === 'https:' && !url.username && !url.password && !url.hash &&
+            ![...url.searchParams.keys()].some((key) => signatureParameter.test(key))) {
             return reference;
         }
-        if (url.protocol === 'gs:' && /^[\w.-]+$/.test(url.hostname) && url.pathname.length > 1) {
+        if (url.protocol === 'gs:' && !url.hash && !url.search && /^[\w.-]+$/.test(url.hostname) && url.pathname.length > 1) {
             const object = encodeURIComponent(decodeURIComponent(url.pathname.slice(1)));
             return `https://firebasestorage.googleapis.com/v0/b/${url.hostname}/o/${object}?alt=media`;
         }
@@ -17,13 +21,27 @@ function imageUrl(reference) {
     return null;
 }
 
+function publicSpecs(value) {
+    if (Array.isArray(value)) return value.map(publicSpecs);
+    if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value)
+            .filter(([key]) => !key.startsWith('_') && !privateKey.test(key.replace(/[-_\s]/g, '')))
+            .map(([key, item]) => [key, publicSpecs(item)]));
+    }
+    if (typeof value === 'string') {
+        const text = value.trim();
+        if (/^gs:\/\//i.test(text) || (/^https:\/\//i.test(text) && !imageUrl(text))) return null;
+    }
+    return value;
+}
+
 export function toCatalogProduct(row) {
     const images = row.imagenes.map(({ id, url }) => {
         const ref = parseImageReference(url);
         if (ref) return ref.productId === row.id_producto ? assetPath(row.id_producto, id) : null;
         return imageUrl(url);
     }).filter(Boolean);
-    const specs = Object.fromEntries(Object.entries(row.especificaciones_tecnicas).filter(([key]) => key !== '_origen_catalogo'));
+    const specs = publicSpecs(row.especificaciones_tecnicas ?? {});
     return {
         id: String(row.id_producto),
         nombre: row.nombre,
