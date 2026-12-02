@@ -1,6 +1,6 @@
 # Base de datos de UniShop V2
 
-Instalación inicial para PostgreSQL 16.15 a partir del esquema real y del respaldo archivado. El DDL conserva 25 tablas, 35 claves foráneas, 10 vistas, 8 triggers y 3 funciones en `public`.
+Instalación inicial para PostgreSQL 16.15 a partir del esquema real y del respaldo archivado. El DDL conserva 25 tablas, 35 claves foráneas, 10 vistas, 8 triggers y 3 funciones en `public` y añade 14 tablas bajo `cms`.
 
 ## Scripts
 
@@ -10,6 +10,9 @@ Instalación inicial para PostgreSQL 16.15 a partir del esquema real y del respa
 | 2 | `migrations/002_fix_search_path.sql` | Califica las tablas que usan los triggers de carrito y entrega. |
 | 3 | `seeds/001_catalogos.sql` | Catálogos y estado original de las 25 secuencias de identidad. |
 | 4 | `permissions/001_app_permissions.sql` | Permisos del rol de aplicación indicado con `app_role`. |
+| 5 | `migrations/004_cms_editorial.sql` | Recursos, revisiones y composición del inicio. |
+| 6 | `migrations/005_cms_comercial.sql` | Campañas, promociones, resolvedor y auditoría. |
+| 7 | `migrations/006_cms_operaciones_permisos.sql` | Operaciones SQL, revisiones selladas e instalación con el CMS cerrado al runtime. |
 | Opcional | `fixtures/001_datos_prueba.sql` | Escenario básico con un cliente, un producto y un pedido de recojo. |
 | Opcional | `fixtures/002_datos_dashboard.sql` | Escenario completo que reproduce los indicadores del Dashboard. |
 
@@ -43,16 +46,19 @@ Se conservan `last_value` e `is_called` de las 25 secuencias. Por ejemplo, `imag
    ```
 
    Si el método de autenticación requiere contraseñas, usa `\password unishop_v2_verif_owner` y `\password unishop_v2_verif_app` dentro de `psql`. Introduce los valores en el diálogo local.
-3. Desde esta carpeta, ejecuta las dos migraciones, los catálogos y los permisos en la misma transacción con el propietario. Para otra instalación nueva, sustituye la base y los roles del ejemplo. Para instalaciones sin datos de prueba, termina con este paso.
+3. Desde esta carpeta, ejecuta las migraciones, los catálogos y los permisos en la misma transacción con el propietario. 003 conserva su lugar como propuesta histórica de Firestore y queda fuera de esta cadena. Para otra instalación nueva, sustituye la base y los roles del ejemplo. Para instalaciones sin datos de prueba, termina con este paso.
 
    ```sh
    psql -X -h 127.0.0.1 -p 5432 -U unishop_v2_verif_owner \
      -d unishop_v2_verificacion -v ON_ERROR_STOP=1 -v app_role=unishop_v2_verif_app \
-     --single-transaction \
+     -v cms_target=unishop_v2_verificacion --single-transaction \
      -f migrations/001_initial_schema.sql \
      -f migrations/002_fix_search_path.sql \
      -f seeds/001_catalogos.sql \
-     -f permissions/001_app_permissions.sql
+     -f permissions/001_app_permissions.sql \
+     -f migrations/004_cms_editorial.sql \
+     -f migrations/005_cms_comercial.sql \
+     -f migrations/006_cms_operaciones_permisos.sql
    ```
 
 4. Si quieres cargar datos ficticios, elige uno de los dos escenarios de la sección siguiente.
@@ -123,3 +129,32 @@ sudo -u postgres psql -X -h /var/run/postgresql -p 5432 -d unishop_dev \
 ```
 
 Repite después la consulta de inspección. Comprueba las referencias calificadas, el propietario y que ambas sigan con `prosecdef = false`. Si la ejecución falla, la transacción se revierte. Cualquier reversión posterior a una instalación confirmada requiere aplicar las definiciones guardadas en otra transacción autorizada. Los catálogos, permisos y datos ficticios quedan fuera de esta actualización.
+
+
+## Actualización controlada del CMS en unishop_dev
+
+El propietario actual es el rol local `postgres`. El respaldo custom completo requiere leer las secuencias y la migración requiere privilegios de instalación. El procedimiento usa Bash, Git, sudo, ripgrep (`rg`), awk, mktemp, stat y sha256sum. Requiere también los binarios PostgreSQL 16 `psql`, `pg_dump`, `pg_restore`, `initdb` y `pg_ctl`. En Pop!_OS están en `/usr/lib/postgresql/16/bin`. Ejecuta la operación desde la terminal del equipo con la elevación local autorizada.
+
+1. Con `umask 077`, crea un archivo mediante `mktemp "$HOME/UniShop_Backup/unishop_dev-pre-cms.XXXXXXXX.backup"`. Usa `sudo -u postgres /usr/lib/postgresql/16/bin/pg_dump -w -h /var/run/postgresql -p 5432 -U postgres -Fc -d unishop_dev` y redirige el resultado a ese archivo.
+2. Desde esta carpeta, ejecuta `bash proposals/cms/aplicar_unishop_dev.sh "$backup"`, donde `backup` es la ruta completa al archivo. El instalador verifica rama y hashes. Revisa el manifiesto, restaura el archivo en un clúster descartable por socket y calcula una huella de las filas, secuencias y definiciones originales. Muestra tamaño y SHA-256.
+3. La sesión privilegiada coteja la huella del respaldo restaurado contra la base actual antes de instalar. Bloquea escrituras en tablas `public` durante la comparación. La transacción compara de nuevo la huella y verifica permisos, esquema, semilla y triggers antes de confirmar. Si la huella cambió, prepara un respaldo actualizado. Si hay un error o se corta la sesión antes de confirmar, PostgreSQL revierte la instalación.
+4. Después de la confirmación, revisa los conteos y las dos rutas de salud y catálogo. El rol `unishop_dev_app` conserva acceso a las operaciones comerciales existentes. El esquema CMS queda cerrado al runtime y sin revisión pública. Se revoca `TEMPORARY` a PUBLIC y al rol de aplicación solo en la base destino.
+
+Si más adelante se requiere revertir una actualización confirmada, crea primero un respaldo nuevo de la base completa. Verifica la restauración de ambos respaldos en instancias separadas y elige una recuperación autorizada que preserve las escrituras posteriores. Las reglas de puntero y los permisos se ensayaron localmente. La futura instalación en Neon deberá validar los roles de propietario y aplicación, la revocación de temporales y el manejo de transacciones con un único cliente del pool. La guarda y los comandos con socket local son específicos de este entorno.
+
+
+### Registro de 4D.4A.2
+
+El propietario confirmó COMMIT de 004, 005 y 006 en `unishop_dev` con PostgreSQL 16.15. El respaldo privado `unishop_dev-pre-cms.F0zQ0hJ7.backup` quedó fuera del repositorio. Verificación independiente del archivo: modo 0600, 243776 bytes y SHA-256 `d5ecec65d5162c8ffc22dd702af991e017fbda4fd64dff3d5275614da048ce1d`. La restauración descartable reprodujo la huella `958677670d3e777c6e98870de4d160dfa4cdfb5bcced6bdc161473cc71c465ff`, que el instalador registró antes y después de aplicar el CMS.
+
+| Esquema | Tablas | PK | FK | CHECK | Índices | Vistas | Funciones | Triggers | Secuencias |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| public | 25 | 25 | 35 | 45 | 76 | 10 | 3 | 8 | 25 |
+| cms | 14 | 14 | 33 | 55 | 43 | 0 | 14 | 9 | 8 |
+| Total | 39 | 39 | 68 | 100 | 119 | 10 | 17 | 17 | 33 |
+
+La conexión autenticada de `unishop_dev_app` confirmó los conteos, la revocación de CREATE y TEMP y la ausencia de TRUNCATE efectivo en `public`. El rol carece de USAGE en `cms` y de permisos sobre sus tablas, secuencias y funciones. Las 14 funciones son de invocador. El backend, el catálogo público y la ficha del producto 25 respondieron HTTP 200.
+
+En las tablas originales se observaron 7 usuarios, 32 productos, 7 movimientos y 7 alertas. Laptop Gamer conservó el estado ACTIVO, stock 5 y las imágenes en orden 2, 1 y 3.
+
+La comprobación posterior como propietario confirmó el puntero vacío, las demás tablas CMS vacías y la misma huella de public. La transacción de solo lectura terminó con ROLLBACK.
