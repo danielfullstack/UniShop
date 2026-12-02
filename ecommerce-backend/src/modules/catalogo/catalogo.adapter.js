@@ -32,6 +32,7 @@ export function toCatalogProduct(row) {
         descripcion: row.descripcion ?? '',
         caracteristicas: row.caracteristicas ?? '',
         precio: Number(row.precio),
+        precioAnterior: row.precio_anterior == null ? null : Number(row.precio_anterior),
         stock: row.stock,
         categoria: row.categoria,
         categoriaId: row.id_categoria,

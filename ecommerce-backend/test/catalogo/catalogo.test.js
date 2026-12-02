@@ -93,6 +93,7 @@ test('catálogo e importación en PostgreSQL aislado', async (t) => {
 
     await owner.query('UPDATE public.productos SET id_estado_producto = 2 WHERE id_producto = ANY($1::int[])',
         [[keys['doc-teclado'], keys['doc-mouse']]]);
+    await owner.query('UPDATE public.productos SET precio_anterior = 29.90 WHERE id_producto = $1', [keys['doc-teclado']]);
     const base = await serve(t, app);
     const get = async (path, status = 200) => {
         const response = await fetch(base + path);
@@ -105,6 +106,8 @@ test('catálogo e importación en PostgreSQL aislado', async (t) => {
     assert.equal(meta.total, 2);
     assert.equal(data[0].stock, 7);
     assert.equal(data[0].precio, 20.75);
+    assert.equal(data[0].precioAnterior, 29.90);
+    assert.equal(data[1].precioAnterior, null);
     assert.equal(data[0].id, String(keys['doc-teclado']));
     assert.deepEqual(data[0].etiquetas, ['Oferta']);
     assert.deepEqual(data[0].especificacionesTecnicas.dimensiones, { ancho: 10 });
@@ -116,9 +119,11 @@ test('catálogo e importación en PostgreSQL aislado', async (t) => {
     assert.equal((await get('/productos?orden=precio_desc&pagina=2&limite=1')).data[0].id, data[0].id);
     assert.deepEqual((await get('/productos?pagina=3&limite=1')).meta, { pagina: 3, limite: 1, total: 2, paginas: 2 });
     for (const query of ['q=teclado', 'q=marca%20test&categoria=1', 'q=doc-teclado',
-        'precioMin=20.75&precioMax=20.75', 'disponibilidad=disponible', 'etiqueta=oferta&categoria=1']) {
+        'precioMin=20.75&precioMax=20.75', 'disponibilidad=disponible', 'oferta=true', 'etiqueta=oferta&categoria=1']) {
         assert.deepEqual((await get('/productos?' + query)).data.map((row) => row.id), [data[0].id], query);
     }
+    const marca = encodeURIComponent(data[0].marca.toUpperCase());
+    assert.deepEqual((await get('/productos?categoria=1&marca=' + marca)).data.map(({ id }) => id), [data[0].id]);
     assert.equal((await get('/productos?disponibilidad=agotado')).data[0].stock, 0);
     assert.equal((await get('/productos?q=' + encodeURIComponent("' OR 1=1 --"))).data.length, 0);
     for (const path of ['/productos?orden=sql', '/productos?pagina=0', '/productos/01', '/productos/2147483648',

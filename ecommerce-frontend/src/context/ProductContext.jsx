@@ -1,4 +1,5 @@
 import React, { createContext, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { experimentalCatalog } from "../config/catalog";
 import { apiProductRepository } from "../repositories/ApiProductRepository";
 import { productRepository } from "../repositories/FirebaseProductRepository";
@@ -39,6 +40,8 @@ const readFilters = () => {
 };
 
 export function ProductProvider({ children }) {
+  const { pathname } = useLocation();
+  const legacyRoute = ["/productos", "/favoritos", "/carrito", "/checkout"].includes(pathname.replace(/\/$/, ""));
   const [products, setProducts] = useState([]);
   const [filters, setFilters] = useState(readFilters);
   const [loading, setLoading] = useState(true);
@@ -48,6 +51,7 @@ export function ProductProvider({ children }) {
   const [pageResult, setPageResult] = useState({ data: [], meta: null });
 
   useEffect(() => {
+    if (!legacyRoute) return undefined;
     if (experimentalCatalog) {
       const controller = new AbortController();
       const { signal } = controller;
@@ -78,7 +82,7 @@ export function ProductProvider({ children }) {
       }
     );
     return unsubscribe;
-  }, []);
+  }, [legacyRoute]);
 
   useEffect(() => {
     try {
@@ -89,7 +93,7 @@ export function ProductProvider({ children }) {
   }, [filters]);
 
   useEffect(() => {
-    if (!experimentalCatalog || !categories) return undefined;
+    if (!legacyRoute || !experimentalCatalog || !categories) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     const categoryId = categories.find((category) => category.nombre === filters.category)?.id;
@@ -110,7 +114,7 @@ export function ProductProvider({ children }) {
         .finally(() => { if (!signal.aborted) setLoading(false); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [categories, filters, page]);
+  }, [categories, filters, page, legacyRoute]);
 
   const availableCategories = useMemo(() => {
     if (experimentalCatalog) return categories?.map(({ nombre }) => nombre) ?? [];

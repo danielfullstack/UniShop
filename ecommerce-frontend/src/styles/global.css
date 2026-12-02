@@ -27,8 +27,6 @@ html, body, #root { height: 100%; }
 
 .app-main { flex: 1 0 auto; }
 
-/* Nota: estilos de navbar específicos están en components/Navbar.css */
-
 .toast-container {
   position: fixed;
   top: 1rem;

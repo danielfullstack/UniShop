@@ -8,6 +8,8 @@ const tag = z.string().trim().min(1).max(100);
 const filters = z.strictObject({
     q: z.string().trim().max(150).optional(),
     categoria: id.optional(),
+    marca: z.string().trim().min(1).max(100).optional(),
+    oferta: z.literal('true').optional(),
     precioMin: price.optional(),
     precioMax: price.optional(),
     disponibilidad: z.enum(['disponible', 'agotado']).optional(),

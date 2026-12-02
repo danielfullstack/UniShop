@@ -9,12 +9,15 @@ export const apiProductRepository = {
   categories(signal) {
     return apiRequest("/categorias", { signal });
   },
-  list({ pagina = 1, limite = 24, filters, categoryId } = {}, signal) {
+  list({ pagina = 1, limite = 24, filters, categoryId, queryText, brand, discountOnly } = {}, signal) {
     const query = new URLSearchParams({ pagina, limite });
+    if (queryText) query.set("q", queryText);
+    if (brand) query.set("marca", brand);
+    if (discountOnly) query.set("oferta", "true");
+    if (categoryId) query.set("categoria", String(categoryId));
     if (filters) {
       query.set("orden", filters.order);
       if (filters.searchTerm.trim()) query.set("q", filters.searchTerm.trim());
-      if (categoryId) query.set("categoria", String(categoryId));
       if (filters.minPrice !== "") query.set("precioMin", filters.minPrice);
       if (filters.maxPrice !== "") query.set("precioMax", filters.maxPrice);
       if (filters.onlyAvailable) query.set("disponibilidad", "disponible");

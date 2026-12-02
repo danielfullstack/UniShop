@@ -6,7 +6,7 @@ const orders = Object.freeze({
 });
 
 const fields = (category) => `p.id_producto, p.nombre, p.sku, p.marca, p.descripcion, p.caracteristicas,
-    p.precio, p.stock, p.fecha_creacion, p.especificaciones_tecnicas, p.id_categoria, ${category},
+    p.precio, p.precio_anterior, p.stock, p.fecha_creacion, p.especificaciones_tecnicas, p.id_categoria, ${category},
     COALESCE((SELECT jsonb_agg(jsonb_build_object('id', i.id_imagen, 'url', i.url) ORDER BY i.orden)
         FROM public.imagenes_producto AS i WHERE i.id_producto = p.id_producto), '[]'::jsonb) AS imagenes`;
 const publicProducts = `FROM public.productos AS p
@@ -26,6 +26,8 @@ export function createCatalogRepository(database) {
                     strpos(lower(p.marca), lower(${q})) > 0 OR strpos(lower(p.sku), lower(${q})) > 0 OR
                     strpos(lower(c.nombre), lower(${q})) > 0)`);
             }
+            if (filters.marca) predicates.push(`lower(btrim(p.marca)) = lower(${param(filters.marca)})`);
+            if (filters.oferta) predicates.push('p.precio_anterior > p.precio AND p.stock > 0');
             if (filters.categoria) predicates.push(`p.id_categoria = ${param(filters.categoria)}`);
             if (filters.precioMin !== undefined) predicates.push(`p.precio >= ${param(filters.precioMin)}`);
             if (filters.precioMax !== undefined) predicates.push(`p.precio <= ${param(filters.precioMax)}`);
