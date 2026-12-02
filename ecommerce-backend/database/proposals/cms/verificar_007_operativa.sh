@@ -114,3 +114,18 @@ rg -q '^HUELLA_DATOS_CMS\|' "$scratch/restore-pre009.log"
 db -d unishop_dev -1 -v app_role=unishop_dev_app -v publisher_role=unishop_dev_cms_publicador \
     -v editor_role=unishop_dev_cms_web_exec -f migrations/009_cms_comercial_web.sql > /dev/null
 echo 'PASÓ restauración custom con 008 y permisos de 009 con nombres operativos en clúster descartable'
+
+db -d unishop_dev -c "WITH usuario AS (
+    INSERT INTO public.usuarios(nombre_completo,email,firebase_uid)
+    VALUES('Ensayo de respaldo','pre010@example.invalid','pre010-ensayo') RETURNING id_usuario
+) INSERT INTO public.carrito(id_usuario) SELECT id_usuario FROM usuario"
+"$bin/pg_dump" -h "$scratch" -p 55468 -U postgres -Fc -d unishop_dev -f "$scratch/pre010.backup"
+bash proposals/cms/verificar_respaldo.sh "$scratch/pre010.backup" --pre010 > "$scratch/restore-pre010.log"
+public_hash=$(awk -F '|' '$1=="HUELLA_PUBLIC"{print $2}' "$scratch/restore-pre010.log")
+cms_hash=$(awk -F '|' '$1=="HUELLA_DATOS_CMS"{print $2}' "$scratch/restore-pre010.log")
+[[ "$public_hash" =~ ^[a-f0-9]{64}$ && "$cms_hash" =~ ^[a-f0-9]{64}$ ]]
+db -At -d unishop_dev -1 -f proposals/cms/huella_public.sql -f proposals/cms/huella_datos_cms.sql \
+    -f migrations/010_recibos_sincronizacion.sql -c "SET LOCAL unishop.huella_omitir_010='true'" \
+    -c 'SELECT pg_temp.huella_public(),pg_temp.huella_datos_cms()' > "$scratch/compare-pre010.log"
+rg -Fxq "$public_hash|$cms_hash" "$scratch/compare-pre010.log"
+echo 'PASÓ restauración de 009, instalación de 010 y comparación de ambas huellas'

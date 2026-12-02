@@ -5,7 +5,7 @@ umask 077
 backup=${1:?Indica el archivo custom de respaldo}
 case "${2:-}" in
     '') expected_cms=0 ;;
-    --cms|--pre008|--pre009) expected_cms=14 ;;
+    --cms|--pre008|--pre009|--pre010) expected_cms=14 ;;
     *) echo 'Opción de verificación desconocida' >&2; exit 1 ;;
 esac
 [[ -f "$backup" && ! -L "$backup" && "$(stat -c '%a' -- "$backup")" == 600 ]]
@@ -38,8 +38,9 @@ SELECT set_config('unishop.backup_expected_cms', :'expected_cms', true),
        set_config('unishop.backup_stage', :'stage', true);
 DO $check$
 DECLARE esperado int := current_setting('unishop.backup_expected_cms')::int;
-    pre009 boolean := current_setting('unishop.backup_stage')='--pre009';
-    con_editor boolean := current_setting('unishop.backup_stage') IN ('--pre008','--pre009');
+    pre010 boolean := current_setting('unishop.backup_stage')='--pre010';
+    con_publicacion boolean := current_setting('unishop.backup_stage') IN ('--pre009','--pre010');
+    con_editor boolean := current_setting('unishop.backup_stage') IN ('--pre008','--pre009','--pre010');
 BEGIN
     IF current_database()<>'cms_respaldo_test' OR inet_server_addr() IS NOT NULL
        OR (SELECT count(*) FROM pg_tables WHERE schemaname='cms')<>esperado
@@ -51,12 +52,14 @@ BEGIN
     END IF;
     IF esperado=14 THEN
         IF (SELECT count(*) FROM cms.cms_portadas)<>1
-           OR NOT EXISTS (SELECT FROM cms.cms_portadas WHERE id=1 AND (pre009 OR revision_publica_id IS NULL))
+           OR NOT EXISTS (SELECT FROM cms.cms_portadas WHERE id=1 AND (con_publicacion OR revision_publica_id IS NULL))
            OR EXISTS (SELECT FROM pg_constraint WHERE connamespace='cms'::regnamespace AND NOT convalidated)
            OR has_schema_privilege('unishop_dev_app','cms','USAGE') IS DISTINCT FROM con_editor
            OR (to_regprocedure('cms.web_editor(integer,text,jsonb)') IS NOT NULL) IS DISTINCT FROM con_editor
-           OR (to_regprocedure('cms.web_inicio(bigint)') IS NOT NULL) IS DISTINCT FROM pre009
-           OR to_regprocedure('cms.web_comercio(integer,text,bigint,bigint,jsonb)') IS NOT NULL THEN
+           OR (to_regprocedure('cms.web_inicio(bigint)') IS NOT NULL) IS DISTINCT FROM con_publicacion
+           OR (to_regprocedure('cms.web_comercio(integer,text,bigint,bigint,jsonb)') IS NOT NULL) IS DISTINCT FROM pre010
+           OR EXISTS (SELECT FROM pg_attribute WHERE attrelid='public.carrito'::regclass
+               AND attname='sincronizaciones' AND NOT attisdropped) THEN
             RAISE EXCEPTION 'El respaldo no corresponde a la etapa CMS esperada';
         END IF;
     END IF;

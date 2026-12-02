@@ -163,3 +163,10 @@ La comprobación posterior como propietario confirmó el puntero vacío, las dem
 ## Migración operativa 007
 
 Después de 001, 002 y 004–006, [007](migrations/007_contenido_web_permisos.sql) habilita exclusivamente las operaciones privadas del editor en `unishop_dev`. Sigue el [procedimiento de respaldo, instalación y desactivación](../docs/cms-permisos-operativos-4d4b1.md). El recorrido general desde cero conserva el CMS cerrado y termina en 006. El ensayo descartable de 007 usa un punto de entrada separado con guardas de destino.
+
+
+## Migración operativa 010
+
+Después de 009, [010](migrations/010_recibos_sincronizacion.sql) habilita los recibos de sincronización del carrito sin aumentar las 39 tablas. En `unishop_dev`, el operador ejecuta `bash proposals/carrito/aplicar_010_unishop_dev.sh` desde esta carpeta. El instalador exige restaurar primero un respaldo privado. Comprueba las huellas de ambos esquemas y, para la comparación posterior de `public`, excluye exactamente la columna y su CHECK recién añadidos. Verifica además que los recibos iniciales estén vacíos, que el CHECK esté validado y que permanezcan los permisos del aplicativo. La base original queda fuera del destino permitido.
+
+Consulta el [contrato y la política de retención](../src/modules/compra/README.md). Vaciar un carrito conserva sus recibos. No se concede acceso nuevo a usuarios ni se habilitan pedidos.
