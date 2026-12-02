@@ -102,3 +102,15 @@ fi
 rg -q 'permission denied' "$scratch/off.log"
 test "$(db -At -d unishop_dev -c "SELECT count(*) FROM pg_tables WHERE schemaname IN ('public','cms')")" = 39
 echo 'PASÓ guarda de unishop, rollback de rol y funciones, permisos efectivos y revocación con 39 tablas'
+
+# Restaura un respaldo con los propietarios exactos de 008 antes de ensayar 009.
+db -d unishop_dev -c 'GRANT USAGE ON SCHEMA cms TO unishop_dev_app'
+db -d unishop_dev -c 'GRANT EXECUTE ON FUNCTION cms.web_editor(integer,text,jsonb),cms.web_recurso(integer,text,jsonb) TO unishop_dev_app'
+db -d unishop_dev -1 -v app_role=unishop_dev_app -v publisher_role=unishop_dev_cms_publicador \
+    -f migrations/008_cms_publicacion_web.sql > /dev/null
+"$bin/pg_dump" -h "$scratch" -p 55468 -U postgres -Fc -d unishop_dev -f "$scratch/pre009.backup"
+bash proposals/cms/verificar_respaldo.sh "$scratch/pre009.backup" --pre009 > "$scratch/restore-pre009.log"
+rg -q '^HUELLA_DATOS_CMS\|' "$scratch/restore-pre009.log"
+db -d unishop_dev -1 -v app_role=unishop_dev_app -v publisher_role=unishop_dev_cms_publicador \
+    -v editor_role=unishop_dev_cms_web_exec -f migrations/009_cms_comercial_web.sql > /dev/null
+echo 'PASÓ restauración custom con 008 y permisos de 009 con nombres operativos en clúster descartable'

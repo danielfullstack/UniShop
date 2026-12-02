@@ -5,7 +5,7 @@ umask 077
 backup=${1:?Indica el archivo custom de respaldo}
 case "${2:-}" in
     '') expected_cms=0 ;;
-    --cms|--pre008) expected_cms=14 ;;
+    --cms|--pre008|--pre009) expected_cms=14 ;;
     *) echo 'Opción de verificación desconocida' >&2; exit 1 ;;
 esac
 [[ -f "$backup" && ! -L "$backup" && "$(stat -c '%a' -- "$backup")" == 600 ]]
@@ -24,6 +24,7 @@ conn=(-h "$scratch" -p 55465 -U postgres)
 "$bin/psql" -Xqw "${conn[@]}" -v ON_ERROR_STOP=1 -d postgres <<'SQL'
 CREATE ROLE unishop_dev_app LOGIN;
 CREATE ROLE unishop_dev_cms_web_exec NOLOGIN NOINHERIT;
+CREATE ROLE unishop_dev_cms_publicador NOLOGIN NOINHERIT;
 CREATE ROLE unishop_app LOGIN;
 CREATE ROLE daniel LOGIN CREATEDB;
 CREATE DATABASE cms_respaldo_test TEMPLATE template0;
@@ -37,7 +38,8 @@ SELECT set_config('unishop.backup_expected_cms', :'expected_cms', true),
        set_config('unishop.backup_stage', :'stage', true);
 DO $check$
 DECLARE esperado int := current_setting('unishop.backup_expected_cms')::int;
-    pre008 boolean := current_setting('unishop.backup_stage')='--pre008';
+    pre009 boolean := current_setting('unishop.backup_stage')='--pre009';
+    con_editor boolean := current_setting('unishop.backup_stage') IN ('--pre008','--pre009');
 BEGIN
     IF current_database()<>'cms_respaldo_test' OR inet_server_addr() IS NOT NULL
        OR (SELECT count(*) FROM pg_tables WHERE schemaname='cms')<>esperado
@@ -49,11 +51,12 @@ BEGIN
     END IF;
     IF esperado=14 THEN
         IF (SELECT count(*) FROM cms.cms_portadas)<>1
-           OR NOT EXISTS (SELECT FROM cms.cms_portadas WHERE id=1 AND revision_publica_id IS NULL)
+           OR NOT EXISTS (SELECT FROM cms.cms_portadas WHERE id=1 AND (pre009 OR revision_publica_id IS NULL))
            OR EXISTS (SELECT FROM pg_constraint WHERE connamespace='cms'::regnamespace AND NOT convalidated)
-           OR has_schema_privilege('unishop_dev_app','cms','USAGE') IS DISTINCT FROM pre008
-           OR (to_regprocedure('cms.web_editor(integer,text,jsonb)') IS NOT NULL) IS DISTINCT FROM pre008
-           OR to_regprocedure('cms.web_inicio(bigint)') IS NOT NULL THEN
+           OR has_schema_privilege('unishop_dev_app','cms','USAGE') IS DISTINCT FROM con_editor
+           OR (to_regprocedure('cms.web_editor(integer,text,jsonb)') IS NOT NULL) IS DISTINCT FROM con_editor
+           OR (to_regprocedure('cms.web_inicio(bigint)') IS NOT NULL) IS DISTINCT FROM pre009
+           OR to_regprocedure('cms.web_comercio(integer,text,bigint,bigint,jsonb)') IS NOT NULL THEN
             RAISE EXCEPTION 'El respaldo no corresponde a la etapa CMS esperada';
         END IF;
     END IF;

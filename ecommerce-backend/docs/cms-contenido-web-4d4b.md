@@ -56,3 +56,21 @@ bash database/proposals/cms/aplicar_008_unishop_dev.sh
 El instalador crea un respaldo privado, verifica su restauración y compara las huellas de datos y secuencias en ambos esquemas antes y después de 008. Aborta si el borrador 1 y sus recursos 1 y 2 difieren del estado previsto o si alguna validación de permisos falla. La instalación deja la portada sin publicar.
 
 Después de comprobar las ACL efectivas, `CMS_PUBLICATION_ENABLED=true` activa las rutas al reiniciar Express. Su valor predeterminado es `false`. Para volver a la portada integrada y bloquear la operación por HTTP, restablece `false` y reinicia Express.
+
+## Editor comercial completo
+
+`009_cms_comercial_web.sql` es el único cambio SQL pendiente de aprobación. Conserva las 39 tablas y reutiliza los roles acotados de 007 y 008. La aplicación recibe EXECUTE sobre las operaciones explícitas de configuración, comercio, portada, logo y precios. Se mantiene la denegación de DDL, DML directo, publicación interna y ejecución por PUBLIC. La instalación usa una sola transacción con `ON_ERROR_STOP` y los parámetros `app_role=unishop_dev_app`, `editor_role=unishop_dev_cms_web_exec` y `publisher_role=unishop_dev_cms_publicador` sobre el socket de `unishop_dev`.
+
+Las secciones y la identidad forman parte del borrador y se publican con el mismo sellado y control de versiones. La vista previa privada usa la proyección del borrador y medios verificados. Recuperar una publicación copia la configuración a otro borrador. Los logos se guardan con prefijo propio, generación fija, HMAC y límites de 1 MB y 1024 × 1024.
+
+Las campañas y promociones se crean como borradores. Habilitarlas exige una acción administrativa explícita y confirmación. El catálogo y las proyecciones CMS usan el mismo resolvedor SQL. El intervalo incluye el inicio y excluye el fin. En caso de coincidencia, el resolvedor elige el precio menor, con prioridad e ID para desempates. Al expirar o desactivarse una promoción, vuelve a aplicar el precio base o la siguiente promoción elegible. La migración no inserta datos comerciales.
+
+`CMS_COMMERCIAL_ENABLED` permanece desactivado hasta la instalación autorizada. La portada publicada de banners y sus imágenes siguen operativas con 008. La auditoría de solo lectura encontró dos objetos bajo `cms/`. Ambos coinciden con los dos recursos activos listados por 007 y pertenecen a la revisión publicada 1. El inventario de Storage incluyó todo el prefijo. El listado SQL del rol operativo solo incluye banners listos o reservados.
+
+### Instalación y uso del resolvedor de precios
+
+Para instalar 009 en desarrollo, ejecuta `bash database/proposals/cms/aplicar_009_unishop_dev.sh` desde la terminal del propietario. El instalador requiere Node.js 22, ripgrep y los binarios PostgreSQL 16.15. Crea un respaldo privado con modo 0600, verifica su restauración en un clúster descartable y coteja las huellas de ambos esquemas antes y después de la migración. También comprueba que la revisión pública 1 permanezca sellada con los recursos 1 y 2. Reinicia Express con `CMS_COMMERCIAL_ENABLED=true` después de comprobar los permisos efectivos.
+
+La consulta por lote `cms.web_precios(ids)` usa la hora de PostgreSQL y devuelve `producto_id`, `precio_base`, `precio_efectivo` y `promocion_id`. Usa importes NUMERIC y aplica redondeo decimal a dos posiciones para porcentajes. Un precio fijo igual o superior al precio base queda excluido. Si hay varias promociones elegibles, gana el menor precio efectivo. Los empates se resuelven por prioridad descendente e ID ascendente. Cuando hay una campaña vinculada, el producto y el instante deben pertenecer a la campaña habilitada y a la promoción habilitada.
+
+Carrito puede reutilizar la consulta para una estimación de precios por lote. Pedidos y pagos deberán resolver de nuevo los precios en el backend al confirmar el pedido, dentro de la transacción de compra. El precio definitivo, la promoción y el instante de cálculo deberán quedar registrados en el pedido. Las cifras y la hora enviadas por el cliente quedan fuera de la decisión de cobro. Si una futura operación requiere compartir un instante entre varias consultas, usa el resolvedor interno con un instante de PostgreSQL elegido por el backend y la concesión acotada correspondiente.
