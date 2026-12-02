@@ -4,6 +4,7 @@ import { HttpError } from '../../shared/httpError.js';
 import { createUserRepository } from '../usuarios/usuario.repository.js';
 import { createUserService } from '../usuarios/usuario.service.js';
 import { adminImageRoutes } from '../imagenes/image.routes.js';
+import { registerInventoryRoutes } from '../inventario/inventory.controller.js';
 import { createAdminController } from './admin.controller.js';
 import { createAdminRepository } from './admin.repository.js';
 import { createAdminService } from './admin.service.js';
@@ -46,6 +47,7 @@ export function adminRoutes(database, verifyToken, images) {
     router.post('/categorias', admin.createCategory);
     router.patch('/categorias/:id', admin.updateCategory);
     router.use(adminImageRoutes(images));
+    registerInventoryRoutes(router, database);
     router.use(adminErrors);
     return router;
 }

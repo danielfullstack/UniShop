@@ -1,6 +1,7 @@
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../shared/httpError.js';
 import { toAdminCategory, toAdminProduct, toAdminProductDetail } from './admin.adapter.js';
+import { createInventoryRepository } from '../inventario/inventory.repository.js';
 import { sku } from './admin.validator.js';
 
 const transitions = {
@@ -19,7 +20,7 @@ function current(row, version, resource) {
 
 export function createAdminService(database, makeRepository, images) {
     const repo = makeRepository(database);
-    const transaction = (work) => withTransaction(database, (client) => work(makeRepository(client)));
+    const transaction = (work) => withTransaction(database, (client) => work(makeRepository(client), client));
 
     const publicationIssues = async (row, strict = false) => {
         const issues = [];
@@ -41,7 +42,7 @@ export function createAdminService(database, makeRepository, images) {
 
     async function checkProductFields(repository, input, row) {
         if (row?.estado === 'ACTIVO' && ((input.sku !== undefined && input.sku !== row.sku) ||
-            (input.descripcion === null && row.descripcion?.trim()))) {
+            input.descripcion === null)) {
             throw new HttpError(409, 'ACTIVE_PRODUCT_FIELDS', 'Desactiva el producto antes de cambiar su SKU o quitar la descripción.');
         }
         if (input.categoriaId !== undefined && !await repository.getCategory(input.categoriaId)) {
@@ -63,18 +64,23 @@ export function createAdminService(database, makeRepository, images) {
             return detail(current(await repo.getProduct(id), undefined, 'Producto'));
         },
         createProduct(input) {
-            return transaction(async (repository) => {
+            return transaction(async (repository, client) => {
                 await checkProductFields(repository, input);
                 const inserted = await repository.createProduct(input);
                 if (!inserted) throw new HttpError(503, 'ADMIN_UNAVAILABLE', 'Estado de creación no disponible.');
-                return detail(await repository.getProduct(inserted.id_producto));
+                const product = await repository.getProduct(inserted.id_producto);
+                await createInventoryRepository(client).reconcileAlert(product.id_producto, product.stock, product.stock_minimo);
+                return detail(product);
             });
         },
         updateProduct(id, { version, ...input }) {
-            return transaction(async (repository) => {
+            return transaction(async (repository, client) => {
                 const row = current(await repository.getProduct(id, true), version, 'Producto');
                 await checkProductFields(repository, input, row);
                 await repository.updateProduct(id, input);
+                if (input.stockMinimo !== undefined && input.stockMinimo !== row.stock_minimo) {
+                    await createInventoryRepository(client).reconcileAlert(id, row.stock, input.stockMinimo);
+                }
                 return detail(await repository.getProduct(id));
             });
         },

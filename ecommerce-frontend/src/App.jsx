@@ -10,6 +10,7 @@ import UserProfile from "./pages/UserProfile";
 import Checkout from "./pages/Checkout";
 import AdminPanel, { PendingAdminModule } from "./admin/AdminPanel";
 import { adminModules } from "./admin/modules.js";
+import AdminInventory from "./admin/AdminInventory";
 import AdminProducts from "./admin/AdminProducts";
 import AdminCategories from "./admin/AdminCategories";
 import Wishlist from "./pages/Wishlist";
@@ -49,6 +50,7 @@ function App() {
           <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>}>
             <Route index element={<Navigate to="productos" replace />} />
             <Route path="productos" element={<AdminProducts />} />
+            <Route path="inventario" element={<AdminInventory />} />
             <Route path="categorias" element={<AdminCategories />} />
             {adminModules.filter(([, , enabled]) => !enabled).map(([path, name]) => (
               <Route key={path} path={path} element={<PendingAdminModule name={name} />} />

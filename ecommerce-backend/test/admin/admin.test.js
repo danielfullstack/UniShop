@@ -161,6 +161,84 @@ test('administración con Firebase Auth Emulator y PostgreSQL aislado', async (t
             FROM public.productos WHERE id_producto=$1`, [product.id])).rows[0].marker, { fuente: 'sintetica' });
     });
 
+    await t.test('inventario autorizado, movimientos, filtros y alertas', async () => {
+        const item = (await admin('/productos', { method: 'POST', status: 201, body: {
+            ...input, nombre: 'Inventario sintético', sku: 'INVENTARIO-SINTETICO',
+        } })).data;
+        const path = `/inventario/productos/${item.id}/movimientos`;
+        const record = (tipo, cantidad, version, options) => admin(path, {
+            method: 'POST', status: 201, body: { tipo, cantidad, motivo: 'Prueba aislada', version }, ...options,
+        });
+        const alerts = async () => (await admin('/inventario/alertas')).data.filter((row) => row.id_producto === item.id);
+        assert.equal((await alerts()).length, 1);
+        await record('ENTRADA', 1, item.version, { token: null, status: 401 });
+        await record('ENTRADA', 1, item.version, { token: customer, status: 403 });
+        await record('ENTRADA', 1, item.version, { token: inactive, status: 403 });
+        for (const [type, quantity] of [['ENTRADA', 0], ['SALIDA', -1], ['AJUSTE', 1.1], ['AJUSTE', 2147483648]]) {
+            await record(type, quantity, item.version, { status: 400 });
+        }
+        for (const body of [{ motivo: ' ' }, { id_usuario: 1 }]) {
+            await admin(path, { method: 'POST', status: 400,
+                body: { tipo: 'ENTRADA', cantidad: 1, version: item.version, motivo: 'Prueba', ...body } });
+        }
+        const entry = (await record('ENTRADA', 8, item.version)).data;
+        assert.equal(entry.stock_nuevo, 8);
+        assert.equal(entry.tipo_movimiento, 'REPOSICION');
+        assert.equal(entry.cantidad_movimiento, 8);
+        assert.ok(entry.id_usuario);
+        assert.equal((await alerts()).length, 0);
+        await record('ENTRADA', 8, item.version, { status: 409, code: 'STALE_INVENTORY' });
+        await record('SALIDA', 9, entry.version, { status: 409, code: 'INVENTORY_RANGE' });
+        const exit = (await record('SALIDA', 4, entry.version)).data;
+        assert.equal(exit.tipo_movimiento, 'AJUSTE');
+        assert.equal(exit.stock_nuevo, 4);
+        assert.equal((await alerts())[0].stock_detectado, 4);
+        const zero = (await record('AJUSTE', 0, exit.version)).data;
+        assert.equal(zero.stock_nuevo, 0);
+        assert.equal((await alerts()).length, 1);
+        const list = (await admin('/inventario?q=Inventario-sintetico&disponibilidad=AGOTADO&limite=1')).data;
+        assert.equal(list[0].id_producto, item.id);
+        assert.equal(list[0].version, zero.version);
+        assert.ok((await admin(`/inventario?q=${encodeURIComponent(list[0].categoria)}`)).meta.total >= 1);
+        assert.ok((await admin('/inventario/indicadores')).data.agotados >= 1);
+        await record('AJUSTE', 0, zero.version, { status: 409, code: 'INVENTORY_UNCHANGED' });
+        const competing = await Promise.allSettled([
+            record('ENTRADA', 5, zero.version),
+            record('ENTRADA', 5, zero.version),
+        ]);
+        assert.equal(competing.filter((result) => result.status === 'fulfilled').length, 1);
+        assert.match(competing.find((result) => result.status === 'rejected').reason.message, /STALE_INVENTORY/);
+        const winner = competing.find((result) => result.status === 'fulfilled').value.data;
+        assert.equal(winner.stock_nuevo, 5);
+        assert.equal((await alerts()).length, 0);
+        const history = await admin(path + '?limite=3');
+        assert.equal(history.meta.total, 4);
+        assert.equal(history.data[0].id_movimiento, winner.id_movimiento);
+        await admin(path, { method: 'DELETE', status: 404 });
+
+        // Fail the last write on the disposable database to prove both earlier writes roll back.
+        assert.ok(Number.isInteger(item.id));
+        await owner.query(`ALTER TABLE public.alertas_stock ADD CONSTRAINT test_alert_failure
+            CHECK (id_producto <> ${item.id}) NOT VALID`);
+        try {
+            await record('AJUSTE', 0, winner.version, { status: 500 });
+        } finally {
+            await owner.query('ALTER TABLE public.alertas_stock DROP CONSTRAINT test_alert_failure');
+        }
+        assert.equal((await admin(path)).meta.total, 4);
+        const unchanged = (await admin(`/productos/${item.id}`)).data;
+        assert.equal(unchanged.stock, 5);
+        assert.equal(unchanged.version, winner.version);
+        assert.equal((await alerts()).length, 0);
+
+        const edited = (await admin(`/productos/${item.id}`, { method: 'PATCH',
+            body: { version: winner.version, stockMinimo: 5 } })).data;
+        assert.equal((await alerts()).length, 1);
+        await admin(`/productos/${item.id}`, { method: 'PATCH',
+            body: { version: edited.version, stockMinimo: 4 } });
+        assert.equal((await alerts()).length, 0);
+    });
+
     await t.test('publicación explícita, controles de referencia y desactivación', async () => {
         const url = `/productos/${product.id}`;
         const update = (estado, status, code) => admin(url + '/estado', {
@@ -184,7 +262,24 @@ test('administración con Firebase Auth Emulator y PostgreSQL aislado', async (t
         product = (await admin(url, { method: 'PATCH', body: { version: product.version, descripcion: null } })).data;
         await update('ACTIVO', 409, 'PUBLICATION_REQUIREMENTS');
         product = (await admin(url, { method: 'PATCH', body: { version: product.version, descripcion: 'Completa' } })).data;
+        storage.fault.stat = true;
+        try {
+            await update('ACTIVO', 503, 'IMAGE_STORAGE_UNAVAILABLE');
+            assert.equal((await admin(url)).data.estado, 'EN_EDICION');
+        } finally {
+            storage.fault.stat = false;
+        }
         product = (await update('ACTIVO', 200)).data;
+        const beforeStock = product;
+        const movement = (await admin(`/inventario/productos/${product.id}/movimientos`, { method: 'POST', status: 201,
+            body: { tipo: 'ENTRADA', cantidad: 1, motivo: 'Publicación sintética', version: product.version } })).data;
+        const adjust = (await admin(`/inventario/productos/${product.id}/movimientos`, { method: 'POST', status: 201,
+            body: { tipo: 'AJUSTE', cantidad: 0, motivo: 'Inventario agotado', version: movement.version } })).data;
+        await admin(url + '/estado', { method: 'PATCH', status: 409, code: 'STALE_VERSION',
+            body: { version: beforeStock.version, estado: 'INACTIVO' } });
+        product = (await admin(url)).data;
+        assert.equal(product.version, adjust.version);
+        assert.equal((await request(url)).data.stock, 0);
         assert.equal(product.estado, 'ACTIVO');
         assert.equal((await request(url)).data.id, String(product.id));
         await admin(url, { method: 'PATCH', body: { version: product.version, sku: 'CAMBIO-ACTIVO' }, status: 409, code: 'ACTIVE_PRODUCT_FIELDS' });
