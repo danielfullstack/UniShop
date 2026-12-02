@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatPEN } from "../utils/formatPEN.js";
+import PurchaseActions from "../purchase/PurchaseActions.jsx";
 import StoreIcon from "./StoreIcon.jsx";
 import { priceDisplay } from "./storeData.js";
 
@@ -36,6 +37,7 @@ export default function StoreProductCard({ product }) {
       <span className={`store-stock ${product.stock > 0 ? "is-available" : ""}`}>
         {product.stock > 0 ? "Disponible" : "Agotado"}
       </span>
+      <PurchaseActions product={product} />
       <Link to={target} className="store-card-action" aria-label={`Ver detalle de ${product.nombre}`}>Ver detalle</Link>
     </div>
   </article>;

@@ -22,7 +22,6 @@ export default function Footer() {
       <nav aria-label="Información comercial">
         <h2>Explora UniShop</h2>
         <Link to="/">Inicio</Link><Link to="/catalogo">Catálogo de tecnología</Link>
-        <Link to="/productos">Productos de la tienda</Link>
       </nav>
       <nav aria-label="Ayuda con la cuenta">
         <h2>Cuenta y ayuda</h2>

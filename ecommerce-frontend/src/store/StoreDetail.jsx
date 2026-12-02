@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { apiProductRepository } from "../repositories/ApiProductRepository.js";
+import PurchaseActions from "../purchase/PurchaseActions.jsx";
 import StoreProductCard, { ProductPrice } from "./StoreProductCard.jsx";
 import StoreProductGallery from "./StoreProductGallery.jsx";
 import StoreBreadcrumb from "./StoreBreadcrumb.jsx";
@@ -12,12 +13,13 @@ import "./catalog.css";
 
 const rootCrumbs = [{ name: "Inicio", to: "/" }, { name: "Catálogo", to: "/catalogo" }];
 
-function Quantity({ stock }) {
+function Quantity({ product }) {
+  const stock=Math.min(product.stock,99);
   const [draft, setDraft] = useState("1");
   const value = clampQuantity(draft, stock);
   const set = (quantity) => setDraft(String(clampQuantity(quantity, stock)));
   return <div className="store-quantity">
-    <label htmlFor="store-product-quantity">Cantidad a consultar</label>
+    <label htmlFor="store-product-quantity">Cantidad</label>
     <div className="store-quantity-stepper">
       <button type="button" aria-label="Reducir cantidad" disabled={value <= 1} onClick={() => set(value - 1)}>−</button>
       <input id="store-product-quantity" type="number" inputMode="numeric" min="1" max={stock} step="1" value={draft}
@@ -25,7 +27,8 @@ function Quantity({ stock }) {
         onBlur={() => set(draft)} aria-describedby="store-quantity-note" />
       <button type="button" aria-label="Aumentar cantidad" disabled={value >= stock} onClick={() => set(value + 1)}>+</button>
     </div>
-    <p id="store-quantity-note">Puedes consultar hasta {stock} {stock === 1 ? "unidad" : "unidades"}. Compra en línea pendiente.</p>
+    <p id="store-quantity-note">Puedes agregar hasta {stock} {stock === 1 ? "unidad" : "unidades"}.</p>
+    <PurchaseActions product={product} quantity={value} />
   </div>;
 }
 
@@ -66,7 +69,7 @@ function ProductDetail({ product }) {
         <p className={`store-detail-stock store-stock ${product.stock > 0 ? "is-available" : ""}`}>
           {product.stock > 0 ? "Disponible" : "Agotado"}
         </p>
-        {product.stock > 0 && <Quantity stock={product.stock} />}
+        {product.stock > 0 ? <Quantity product={product} /> : <PurchaseActions product={product} />}
       </div>
     </article>
     <ProductInformation product={product} />

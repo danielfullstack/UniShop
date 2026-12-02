@@ -5,30 +5,26 @@ import Footer from "./components/Footer";
 import Home from "./pages/Home";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
-import { experimentalCatalog } from "./config/catalog";
+import { PurchaseNotice } from "./purchase/PurchaseActions.jsx";
 
 import { StoreCatalogProvider } from "./store/StoreCatalogProvider.jsx";
 import { StoreEditorialProvider } from "./store/StoreEditorialProvider.jsx";
 import "./store/store.css";
 
 const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
-const Cart = lazy(() => import("./pages/Cart.jsx"));
-const Products = lazy(() => import("./pages/Products.jsx"));
 const LoginForm = lazy(() => import("./pages/LoginForm.jsx"));
 const UserProfile = lazy(() => import("./pages/UserProfile.jsx"));
-const Wishlist = lazy(() => import("./pages/Wishlist.jsx"));
 const PasswordReset = lazy(() => import("./pages/PasswordReset.jsx"));
 const StoreCatalog = lazy(() => import("./store/StoreCatalog.jsx"));
 const StoreDetail = lazy(() => import("./store/StoreDetail.jsx"));
-const Checkout = lazy(() => import("./pages/Checkout"));
 const AdminCms = lazy(() => import("./admin/AdminCms"));
 const AdminInventory = lazy(() => import("./admin/AdminInventory"));
 const AdminProducts = lazy(() => import("./admin/AdminProducts"));
 const AdminCategories = lazy(() => import("./admin/AdminCategories"));
 
-function CatalogOnly() {
-  return <p className="route-loading" role="status">Catálogo experimental de solo lectura. Esta operación está deshabilitada.</p>;
-}
+const PurchaseCart = lazy(() => import("./purchase/PurchasePages.jsx").then((m)=>({default:m.PurchaseCart})));
+const PurchaseFavorites = lazy(() => import("./purchase/PurchasePages.jsx").then((m)=>({default:m.PurchaseFavorites})));
+const CheckoutPending = lazy(() => import("./purchase/PurchasePages.jsx").then((m)=>({default:m.CheckoutPending})));
 
 function App() {
   const { pathname } = useLocation();
@@ -36,17 +32,17 @@ function App() {
   return (
     <StoreCatalogProvider>
       <StoreEditorialProvider>
-      {!administrative && <Navbar />}
+      {!administrative && <><Navbar /><PurchaseNotice /></>}
       <main className="app-main" id="contenido">
         <Suspense fallback={<p className="store-shell" role="status">Cargando página…</p>}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/catalogo" element={<StoreCatalog />} />
             <Route path="/catalogo/:id" element={<StoreDetail />} />
-            <Route path="/productos" element={<Products />} />
-            <Route path="/favoritos" element={experimentalCatalog ? <CatalogOnly /> : <Wishlist />} />
-            <Route path="/carrito" element={experimentalCatalog ? <CatalogOnly /> : <Cart />} />
-            <Route path="/checkout" element={experimentalCatalog ? <CatalogOnly /> : <Checkout />} />
+            <Route path="/productos" element={<Navigate to="/catalogo" replace />} />
+            <Route path="/favoritos" element={<PurchaseFavorites />} />
+            <Route path="/carrito" element={<PurchaseCart />} />
+            <Route path="/checkout" element={<ProtectedRoute><CheckoutPending /></ProtectedRoute>} />
             <Route path="/login" element={<LoginForm />} />
             <Route path="/registro" element={<LoginForm mode="register" />} />
             <Route path="/recuperar-contrasena" element={<PasswordReset />} />

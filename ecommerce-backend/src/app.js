@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
 import { healthRoutes } from './routes/health.routes.js';
+import { purchaseRoutes } from './modules/compra/compra.routes.js';
 import { userRoutes } from './modules/usuarios/usuario.routes.js';
 import { catalogRoutes } from './modules/catalogo/catalogo.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
@@ -18,11 +19,12 @@ export function createApp({ database, corsOrigin, verifyToken, imageStorage, ima
     app.use(helmet());
     app.use(cors({
         origin: (origin, callback) => callback(null, origin === corsOrigin),
-        methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+        methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }));
     app.use(express.json({ limit: '32kb', inflate: false }));
     app.use('/api/v1/health', healthRoutes(database));
     app.use('/api/v1', userRoutes(database, verifyToken));
+    app.use('/api/v1', purchaseRoutes(database, verifyToken, cmsCommercialEnabled));
     app.use('/api/v1', catalogRoutes(database, images, { commercialEnabled: cmsCommercialEnabled }));
     app.use('/api/v1/inicio', cmsPublicRoutes(database, { enabled: cmsEnabled && cmsPublicationEnabled, commercialEnabled: cmsCommercialEnabled, storage: imageStorage, secret: imageSecret }));
     app.use('/api/v1/admin', adminRoutes(database, verifyToken, images, { enabled: cmsEnabled, publicationEnabled: cmsPublicationEnabled, commercialEnabled: cmsCommercialEnabled, storage: imageStorage, secret: imageSecret }));
