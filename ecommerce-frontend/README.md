@@ -70,3 +70,31 @@ Abre `http://localhost:5173/productos`. Prueba la búsqueda por nombre, marca o 
 Los IDs de Firestore todavía aparecen en el repositorio legado, tarjetas y modal, favoritos por cuenta, carritos locales, referencias del checkout y artículos de pedidos históricos. Las claves de React pueden usar cualquiera de las dos fuentes durante una vista, pero los datos persistidos y las escrituras requieren una correspondencia explícita. El modo experimental separa sus filtros y mantiene intactos los datos del modo habitual.
 
 Si salud responde 200 y `/api/v1/productos` devuelve 404 con `NOT_FOUND`, reinicia Express desde `ecommerce-backend`. El proceso debe cargar las rutas del catálogo antes de recargar la página.
+
+## Inicio comercial 4D.1 y 4D.2
+
+La portada `/`, el listado `/catalogo` y la ficha `/catalogo/:id` leen el catálogo publicado mediante `VITE_API_URL`. Utilizan `GET /categorias`, `GET /productos` y `GET /productos/:id`. El listado conserva los filtros en la URL. `marca` aplica coincidencia exacta sin distinción de mayúsculas. `oferta=true` requiere stock positivo y precio anterior superior al actual. Las imágenes gestionadas se leen desde las rutas de Express.
+
+La portada presenta categorías, ofertas y marcas según los datos disponibles. Los destacados son una selección general de publicaciones recientes. Los banners editoriales de `src/store/editorialContent.js` utilizan fotografías ilustrativas originales y enlaces al catálogo. La sección de ofertas carece de cuenta atrás mientras no haya una campaña programada. El footer muestra rutas existentes de información y ayuda de cuenta. Los datos de contacto, redes y políticas comerciales necesitan contenido confirmado para publicarse.
+
+El catálogo PostgreSQL es de consulta. Los accesos globales a favoritos y carrito conservan las funcionalidades heredadas cuando están habilitadas. Las fichas PostgreSQL aún carecen de acciones de compra o favoritos. `/productos` conserva su configuración previa y la suscripción del catálogo heredado se inicia solo al entrar en una ruta que la utiliza.
+
+### Futuro CMS comercial 4D.4
+
+El proveedor editorial podría servir una representación publicada desde `GET /api/v1/inicio`. Una respuesta incluiría la revisión del contenido y secciones ordenadas con elementos discriminados por tipo, por ejemplo `carrusel`, `banners`, `categorias`, `marcas` y `productos`. Cada elemento de carrusel recibe `id`, `order`, `kicker`, `title`, `subtitle`, `action`, `target` e `image`. La imagen incluye las variantes `desktop` y `mobile` y su texto alternativo. El componente ya recibe su contenido por propiedades y valida el destino interno.
+
+| Entidad propuesta | Campos principales |
+| --- | --- |
+| Revisión de portada | Revisión, estado editorial, autor de la revisión, fecha de publicación |
+| Sección y elemento | Tipo, orden, visibilidad, ventana de vigencia, título, descripción, acción y destino |
+| Selección comercial | Referencias a productos o categorías, orden y visibilidad. Marcas de catálogo validadas |
+| Recurso | Variante, texto alternativo, dimensiones, formato, bucket, objeto, generación y atestación |
+| Campaña | Inicio, fin, estado y vínculos a elementos. Cualquier oferta utiliza datos de precio aprobados |
+
+Rutas administrativas propuestas bajo `/api/v1/admin/inicio` para leer borradores, editar con versión, reordenar, previsualizar y publicar una revisión explícita. Una revisión visible filtra elementos programados con la hora del servidor, limita sus destinos a rutas admitidas y excluye productos que ya no estén activos. Las imágenes servirían por Express con referencias gestionadas, atestación, precondiciones de generación y protección de objetos compartidos de la galería. La publicación de una revisión debe ser atómica. La API pública puede devolver un `ETag` de la revisión efectiva, considerando el próximo cambio de vigencia. Esta fase prepara el contrato de componentes y no cambia el esquema.
+
+### Validación y rendimiento
+
+Ejecuta `npm run lint`, `npm run build` y `node --test test/*.test.mjs`. Para la revisión visual configura `VITE_API_URL` con un backend aislado, una cuenta en Auth Emulator y un catálogo sintético con productos activos, reservados, con stock y agotados. Prueba las rutas comerciales en Chromium a 320, 360, 390, 768, 1024, 1440 y 1920 px. Comprueba controles de carrusel con teclado y movimiento reducido, menú de categorías, búsqueda, precios, imágenes, sesión y ausencia de desplazamiento horizontal del documento.
+
+La línea base de 4C fue de 909,81 kB minificados y 277,46 kB gzip en el bloque de entrada. El build de 4D.2 produjo 886,75 kB minificados y 272,85 kB gzip en ese bloque. En esta fase se cargan bajo demanda el listado y la ficha comercial, Checkout y las pantallas administrativas de productos, categorías e inventario. El carrusel reserva su espacio y prioriza la primera foto con una variante más ligera para móvil. Los demás medios se cargan de forma diferida. La división de Firestore, Analytics y Storage de Firebase Auth queda para la optimización general de 4D.6.
