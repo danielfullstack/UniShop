@@ -18,8 +18,9 @@ export const apiProductRepository = {
     return apiRequest("/marcas", { signal });
   },
   list({ pagina = 1, limite = 24, filters, categoryId, queryText, brand, discountOnly,
-    minPrice, maxPrice, availability, order } = {}, signal) {
+    minPrice, maxPrice, availability, order, ids } = {}, signal) {
     const query = new URLSearchParams({ pagina, limite });
+    if (ids?.length) query.set("ids",ids.join(","));
     if (queryText) query.set("q", queryText);
     if (brand) query.set("marca", brand);
     if (discountOnly) query.set("oferta", "true");

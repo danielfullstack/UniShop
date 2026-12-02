@@ -29,8 +29,8 @@ test('CMS privado en PostgreSQL descartable y Storage simulado', async (t) => {
         JOIN public.roles r ON r.nombre=v.rol`, [admin,customer,other,inactive]);
     const tokens = { admin, cliente: customer, otro: other, inactivo: inactive };
     const storage = simulatedImages();
-    async function serve(cmsEnabled, cmsPublicationEnabled = false) {
-        const server = createApp({ database, cmsEnabled, cmsPublicationEnabled, corsOrigin: 'http://127.0.0.1',
+    async function serve(cmsEnabled, cmsPublicationEnabled = false, cmsCommercialEnabled = false) {
+        const server = createApp({ database, cmsEnabled, cmsPublicationEnabled, cmsCommercialEnabled, corsOrigin: 'http://127.0.0.1',
             imageStorage: storage, imageSecret: demoImageSecret, logger: () => {},
             verifyToken: async (token) => ({ uid: tokens[token.split('.')[0]] }) }).listen(0,'127.0.0.1');
         await once(server,'listening');
@@ -273,6 +273,94 @@ test('CMS privado en PostgreSQL descartable y Storage simulado', async (t) => {
             await assert.rejects(database.query('UPDATE cms.cms_portadas SET revision_publica_id=NULL'),{code:'42501'});
             const {rows:[count]} = await owner.query("SELECT count(*)::int FROM pg_tables WHERE schemaname IN ('public','cms')");
             assert.equal(count.count,39);
+            assert.equal(storage.removed.length,0);
+        });
+    }
+
+    if (process.env.UNISHOP_TEST_CMS_COMMERCIAL === 'true') {
+        await t.test('009: portada, logo, campañas, promociones, filtros y recuperación del precio', async () => {
+            const live=await serve(true,true,true);
+            const root=`http://127.0.0.1:${live.address().port}/api/v1`;
+            const api=(path,{method='GET',body,version,token='admin.x.y',file}={})=>fetch(root+path,{
+                method,headers:{Authorization:'Bearer '+token,'Content-Type':file?'image/png':'application/json',
+                    ...(file && {'Idempotency-Key':randomUUID()}),...(version && {'If-Match':`"${version}"`})},
+                body:file ?? (body && JSON.stringify(body)),
+            });
+            const ns='/admin/cms';
+            assert.equal((await api(ns+'/comercial',{token:'cliente.x.y'})).status,403);
+            const {rows:[product,otherProduct]}=await owner.query(`INSERT INTO public.productos
+                (id_categoria,id_estado_producto,sku,nombre,precio,stock,marca)
+                SELECT 1,id_estado_producto,v.sku,v.nombre,v.precio,3,'Marca sintética'
+                FROM public.estados_producto CROSS JOIN (VALUES('CMS-T1','Sintético uno',100),('CMS-T2','Sintético dos',70)) v(sku,nombre,precio)
+                WHERE estados_producto.nombre='ACTIVO' RETURNING id_producto`);
+            const id=product.id_producto;
+            const publication=await json(await api(ns+'/publicacion'),200);
+            let draft=await json(await api(ns+'/borradores',{method:'POST'}),201);
+            const draftPath=ns+'/borradores/'+draft.id;
+            if (!draft.banners.length) {
+                const body={tipo:'CARRUSEL',escritorio:image.id,movil:image.id,titulo:'Prueba comercial',
+                    subtitulo:null,rotulo:null,altEscritorio:'Escritorio',altMovil:'Móvil',boton:null,
+                    destino:null,habilitado:true,inicio:null,fin:null};
+                draft=await json(await api(draftPath+'/banners',{method:'POST',body,version:draft.version}),201);
+            }
+            const logo=await json(await api(ns+'/comercial/logos',{method:'POST',file:await tinyImage('purple')}),200);
+            assert.equal((await fetch(root+'/inicio/logo/'+logo.id)).status,404);
+            const layout={nombre:'Comercio sintético',logoId:logo.id,footer:'Texto de pruebas',email:null,telefono:null,enlaces:[],
+                secciones:[{tipo:'NUEVOS',titulo:null,visible:true,limite:4,items:[]},
+                    {tipo:'CARRUSEL',titulo:null,visible:true,limite:5,items:[]},
+                    {tipo:'DESTACADOS',titulo:null,visible:true,limite:4,items:[String(id)]},
+                    {tipo:'CATEGORIAS',titulo:null,visible:true,limite:8,items:['1']},
+                    {tipo:'MARCAS',titulo:null,visible:true,limite:6,items:['marca sintética']},
+                    {tipo:'OFERTAS',titulo:null,visible:true,limite:4,items:[]}]};
+            const configured=await json(await api(draftPath+'/configuracion',{method:'PATCH',body:layout,version:draft.version}),200);
+            assert.deepEqual(configured.secciones.slice(0,3).map((s)=>s.tipo),['NUEVOS','CARRUSEL','DESTACADOS']);
+            assert.equal((await api(draftPath+'/configuracion',{method:'PATCH',body:layout,version:draft.version})).status,412);
+            const preview=await json(await api(draftPath+'/vista-comercial'),200);
+            assert.equal(preview.identidad.nombre,layout.nombre);
+            assert.equal(preview.secciones.find((s)=>s.tipo==='DESTACADOS').items[0].productoId,id);
+            await json(await api(draftPath+'/publicar',{method:'POST',version:configured.version,
+                body:{versionPortada:publication.versionPortada}}),200);
+            assert.equal((await json(await fetch(root+'/inicio/secciones'),200)).identidad.nombre,layout.nombre);
+            assert.equal((await fetch(root+'/inicio/logo/'+logo.id)).status,200);
+            assert.equal((await api(draftPath+'/configuracion',{method:'PATCH',body:layout,version:configured.version})).status,412);
+
+            const dates={inicio:new Date(Date.now()-3600000).toISOString(),fin:new Date(Date.now()+3600000).toISOString()};
+            const campaign={nombre:'Campaña sintética',descripcion:null,estado:'HABILITADA',productos:[id],...dates};
+            const campaignPath=ns+'/comercial/operaciones/campanas';
+            const created=await json(await api(campaignPath,{method:'POST',body:campaign}),201);
+            await json(await api(campaignPath+'/'+created.id,{method:'PATCH',body:campaign,version:created.version}),200);
+            const promoPath=ns+'/comercial/operaciones/promociones';
+            const percent={nombre:'Porcentaje sintético',campana:created.id,tipo:'PORCENTAJE',porcentaje:25,
+                precio_fijo:null,prioridad:0,estado:'HABILITADA',productos:[id],...dates};
+            const fixed={...percent,nombre:'Precio sintético',tipo:'PRECIO_FIJO',porcentaje:null,precio_fijo:60};
+            const item=async ()=>json(await fetch(root+'/productos/'+id),200);
+            const percentage=await json(await api(promoPath,{method:'POST',body:percent}),201);
+            assert.equal((await item()).precio,100);
+            const enabled=await json(await api(promoPath+'/'+percentage.id,{method:'PATCH',body:percent,version:percentage.version}),200);
+            assert.equal((await item()).precio,75);
+            const price=await json(await api(promoPath,{method:'POST',body:fixed}),201);
+            const fixedEnabled=await json(await api(promoPath+'/'+price.id,{method:'PATCH',body:fixed,version:price.version}),200);
+            assert.equal((await item()).precio,60);
+            assert.equal((await item()).precioAnterior,100);
+            const atEnd = await owner.query('SELECT precio_efectivo::float8 AS precio FROM cms.resolver_precios(ARRAY[$1]::int[],$2)',
+                [id,dates.fin]);
+            assert.equal(atEnd.rows[0].precio,100);
+            const atStart = await owner.query('SELECT precio_efectivo::float8 AS precio FROM cms.resolver_precios(ARRAY[$1]::int[],$2)',
+                [id,dates.inicio]);
+            assert.equal(atStart.rows[0].precio,60);
+            const page=await json(await fetch(root+`/productos?ids=${id},${otherProduct.id_producto}&orden=precio_asc`),200);
+            assert.equal(page[0].id,String(id));
+            assert.equal(page[0].precio,60);
+            assert.equal((await json(await fetch(root+'/productos?precioMax=65&oferta=true'),200))[0].id,String(id));
+            assert.equal((await json(await fetch(root+'/inicio/secciones'),200)).secciones
+                .find((s)=>s.tipo==='OFERTAS').items[0].precioEfectivo,'60.00');
+            await json(await api(promoPath+'/'+price.id,{method:'PATCH',body:{...fixed,estado:'DESACTIVADA'},version:fixedEnabled.version}),200);
+            assert.equal((await item()).precio,75);
+            const expired={...percent,campana:null,inicio:new Date(Date.now()-7200000).toISOString(),fin:new Date(Date.now()-3600000).toISOString()};
+            await json(await api(promoPath+'/'+percentage.id,{method:'PATCH',body:expired,version:enabled.version}),200);
+            assert.equal((await item()).precio,100);
+            assert.equal((await json(await api(ns+'/comercial'),200)).promociones.length,2);
+            await assert.rejects(database.query('SELECT * FROM cms.cms_promociones'),{code:'42501'});
             assert.equal(storage.removed.length,0);
         });
     }

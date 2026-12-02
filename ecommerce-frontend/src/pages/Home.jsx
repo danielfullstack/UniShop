@@ -3,6 +3,7 @@ import { apiAssetUrl, apiRequest } from "../services/api/client.js";
 import { Link } from "react-router-dom";
 import { apiProductRepository } from "../repositories/ApiProductRepository.js";
 import EditorialBanner from "../store/EditorialBanner.jsx";
+import StoreCmsSections from "../store/StoreCmsSections.jsx";
 import StoreCarousel from "../store/StoreCarousel.jsx";
 import StoreIcon from "../store/StoreIcon.jsx";
 import StoreState from "../store/StoreState.jsx";
@@ -10,11 +11,12 @@ import StoreProductCard from "../store/StoreProductCard.jsx";
 import { catalogBrands, catalogLink, categoryIcon, featuredCategories } from "../store/storeData.js";
 import { editorialState } from "../store/editorialState.js";
 import { gamingBanner, slides, tiles } from "../store/editorialContent.js";
-import { useStoreCategories, useStoreRequest } from "../store/storeContext.js";
+import { useStoreCategories, useStoreEditorial, useStoreRequest } from "../store/storeContext.js";
 
 const editorial = (signal) => apiRequest("/inicio", { signal });
 const featured = (signal) => apiProductRepository.list({ limite: 12 }, signal);
 const offers = (signal) => apiProductRepository.list({ limite: 4, discountOnly: true }, signal);
+const noProducts = () => Promise.resolve(null);
 const benefits = [
   ["menu", "Catálogo por categorías", "/catalogo"],
   ["search", "Consulta precios y disponibilidad", "/catalogo"],
@@ -39,8 +41,16 @@ export default function Home() {
   const [editorialError, setEditorialError] = useState(false);
   const editorialRequest = useStoreRequest(editorial);
   const editorialStatus = editorialState(editorialRequest, editorialError);
-  const loadingEditorial = editorialStatus === "loading";
-  const published = editorialStatus === "published" ? editorialRequest.data : [];
+  const layoutRequest = useStoreEditorial();
+  const loadingEditorial = editorialStatus === "loading" || Boolean(layoutRequest?.loading);
+  const layout = layoutRequest?.data;
+  const commercial = !loadingEditorial && !editorialError && layout?.secciones?.some(
+    (section)=>section.tipo==="CARRUSEL" && section.items.length);
+  const published = commercial ? layout.secciones.filter((section)=>
+    ["CARRUSEL","BANNERS_SECUNDARIOS","BANNER_INTERMEDIO"].includes(section.tipo))
+    .flatMap((section)=>section.items.map((item,index)=>({...item,tipo:section.tipo,orden:index,
+      boton:item.textoBoton,escritorio:item.escritorioId,movil:item.movilId})))
+    : editorialStatus === "published" ? editorialRequest.data : [];
   const editorialBlock = (type) => published.filter((item) => item.tipo === type).map((item) => ({
     id: item.id, order: item.orden, kicker: item.rotulo, title: item.titulo, subtitle: item.subtitulo,
     target: item.destino, action: item.boton,
@@ -54,14 +64,18 @@ export default function Home() {
   const secondary = editorialBlock("BANNERS_SECUNDARIOS");
   const middle = editorialBlock("BANNER_INTERMEDIO");
   const categories = useStoreCategories();
-  const featuredRequest = useStoreRequest(featured);
-  const offersRequest = useStoreRequest(offers);
+  const featuredRequest = useStoreRequest(commercial ? noProducts : featured);
+  const offersRequest = useStoreRequest(commercial ? noProducts : offers);
   const productList = featuredRequest.data?.data ?? [];
   const offerList = offersRequest.data?.data ?? [];
   const brands = catalogBrands([...productList, ...offerList]);
   const offeredIds = new Set(offerList.map((product) => product.id));
   const highlights = [...productList.filter((product) => !offeredIds.has(product.id)),
     ...productList.filter((product) => offeredIds.has(product.id))].slice(0, 4);
+
+  if (commercial) return <div className="store-shell store-home">
+    <StoreCmsSections layout={layout} carousel={carousel} secondary={secondary} middle={middle} />
+  </div>;
 
   return <div className="store-shell store-home">
     {loadingEditorial ? <div className="store-editorial-grid" role="status" aria-label="Cargando portada">

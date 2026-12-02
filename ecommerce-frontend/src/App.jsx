@@ -16,6 +16,7 @@ import AdminRoute from "./components/AdminRoute";
 import { experimentalCatalog } from "./config/catalog";
 
 import { StoreCatalogProvider } from "./store/StoreCatalogProvider.jsx";
+import { StoreEditorialProvider } from "./store/StoreEditorialProvider.jsx";
 import "./store/store.css";
 
 const StoreCatalog = lazy(() => import("./store/StoreCatalog.jsx"));
@@ -33,6 +34,7 @@ function CatalogOnly() {
 function App() {
   return (
     <StoreCatalogProvider>
+      <StoreEditorialProvider>
       <Navbar />
       <main className="app-main" id="contenido">
         <Suspense fallback={<p className="store-shell" role="status">Cargando página…</p>}>
@@ -65,6 +67,7 @@ function App() {
         </Suspense>
       </main>
       <Footer />
+      </StoreEditorialProvider>
     </StoreCatalogProvider>
   );
 }

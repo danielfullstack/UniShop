@@ -22,3 +22,8 @@ export function useStoreRequest(load) {
   const current = result?.load === load && result.revision === revision ? result : null;
   return { data: current?.data, error: current?.error, loading: !current, retry: () => setRevision((n) => n + 1) };
 }
+
+export const StoreEditorialContext = createContext(null);
+export function useStoreEditorial() {
+  return useContext(StoreEditorialContext);
+}

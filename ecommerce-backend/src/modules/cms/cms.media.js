@@ -6,6 +6,7 @@ import { maxDimension } from '../imagenes/image.limits.js';
 
 const unavailable = () => new HttpError(503, 'CMS_STORAGE_UNAVAILABLE',
     'El almacenamiento no confirmó la imagen. Puedes reconciliar o reintentar la misma carga.');
+const prefixFor = (purpose) => purpose === 'LOGO' ? 'cms/logos/' : 'cms/banners/';
 const conflict = () => new HttpError(409, 'CMS_MEDIA_CONFLICT',
     'La imagen no coincide con la verificación de seguridad. Conservamos el recurso para revisión.');
 
@@ -20,7 +21,7 @@ export function createCmsMedia(repository, storage, secret) {
 
     async function check(row) {
         requireStorage();
-        if (row.bucket !== storage.bucket || row.objeto !== `cms/banners/${row.clave_operacion}`) throw conflict();
+        if (row.bucket !== storage.bucket || row.objeto !== `${prefixFor(row.proposito)}${row.clave_operacion}`) throw conflict();
         const object = await storage.stat(row.objeto, row.generacion ?? undefined);
         if (!object) {
             if (row.generacion) throw conflict();
@@ -50,7 +51,7 @@ export function createCmsMedia(repository, storage, secret) {
         if (!object) return row;
         if (row.estado === 'LISTO') return row;
         await checkedBytes(row, object);
-        return repository.resource(actor, 'confirmar', { id: row.id, ...object });
+        return repository.resource(actor, 'confirmar', { id: row.id, ...object, proposito: row.proposito });
     }
 
     async function verifiedImage(row) {
@@ -61,13 +62,16 @@ export function createCmsMedia(repository, storage, secret) {
 
     return {
         verifiedImage,
-        async list(actor) { return (await repository.resource(actor, 'listar')).map(resourceDto); },
-        async upload(actor, key, bytes, mime) {
+        async list(actor, proposito = 'BANNER') { return (await repository.resource(actor, 'listar', { proposito })).map(resourceDto); },
+        async upload(actor, key, bytes, mime, proposito = 'BANNER') {
             requireStorage();
             const image = await validateImage(bytes, mime);
+            if (proposito === 'LOGO' && (image.data.length > 1048576 || image.width > 1024 || image.height > 1024)) {
+                throw new HttpError(422, 'CMS_INVALID', 'El logo admite hasta 1 MB y 1024 × 1024 píxeles.');
+            }
             const requestHash = sha256(bytes);
             const contentHash = sha256(image.data);
-            const row = await repository.resource(actor, 'reservar', { clave: key, bucket: storage.bucket, hash: requestHash });
+            const row = await repository.resource(actor, 'reservar', { clave: key, bucket: storage.bucket, hash: requestHash, proposito });
             const previous = await reconcile(actor, row);
             if (previous.estado === 'LISTO') return resourceDto(previous);
             try {
@@ -85,8 +89,8 @@ export function createCmsMedia(repository, storage, secret) {
         async reconcile(actor, id) {
             return resourceDto(await reconcile(actor, await repository.resource(actor, 'ver', { id })));
         },
-        async preview(actor, id) {
-            const row = await repository.resource(actor, 'ver', { id });
+        async preview(actor, id, proposito = 'BANNER') {
+            const row = await repository.resource(actor, 'ver', { id, proposito });
             if (row.estado !== 'LISTO') throw new HttpError(409, 'CMS_MEDIA_PENDING', 'La imagen aún está pendiente.');
             return verifiedImage(row);
         },

@@ -5,6 +5,7 @@ import StoreCarousel from "../store/StoreCarousel.jsx";
 import { adminErrorMessage } from "../services/api/admin.js";
 import { useAdminQuery } from "./useAdminQuery.js";
 import { bannerForm, bannerStatus, blocks, limaInput, moveBanner } from "./cmsEditor.js";
+import AdminCmsCommercial from "./AdminCmsCommercial.jsx";
 import "./AdminCms.css";
 
 function usePrivateImage(id, api, onAccessError) {
@@ -131,6 +132,7 @@ export default function AdminCms() {
   const requestInFlight = useRef(false);
   const [conflict, setConflict] = useState(false);
   const [confirmPublish, setConfirmPublish] = useState(false);
+  const commercial = useAdminQuery(api.cmsCommercial, onAccessError);
   const publication = useAdminQuery(api.cmsPublication, onAccessError);
   const [status, setStatus] = useState(null);
   const resources = useAdminQuery(api.cmsResources, onAccessError);
@@ -257,5 +259,7 @@ export default function AdminCms() {
         })}>Reconciliar</button>
       </div>)}
     </section>}
+    {commercial.data?.habilitado && <AdminCmsCommercial api={api} draft={draft} onAccessError={onAccessError}
+      onDraftChanged={(result)=>setDraft((current)=>({...current,version:result.version}))} />}
   </section>;
 }

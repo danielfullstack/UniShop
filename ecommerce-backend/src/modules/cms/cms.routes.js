@@ -5,6 +5,7 @@ import { imageUploadIdPattern } from '../imagenes/image.reference.js';
 import { isImageType, maxImageBytes } from '../imagenes/image.limits.js';
 import { createCmsRepository } from './cms.repository.js';
 import { createCmsPublication } from './cms.publication.js';
+import { registerCmsCommercial, commercialQuery } from './cms.commercial.js';
 import { createCmsMedia } from './cms.media.js';
 
 const id = z.string().regex(/^[1-9]\d{0,18}$/).refine((value) => value.length < 19 || value <= "9223372036854775807");
@@ -32,7 +33,7 @@ function version(req) {
     return parse(id, /^"([0-9]+)"$/.exec(header)?.[1]);
 }
 
-export function cmsRoutes(database, { enabled, publicationEnabled, storage, secret }) {
+export function cmsRoutes(database, { enabled, publicationEnabled, commercialEnabled, storage, secret }) {
     const router = Router();
     const repository = createCmsRepository(database);
     const media = createCmsMedia(repository, storage, secret);
@@ -43,6 +44,7 @@ export function cmsRoutes(database, { enabled, publicationEnabled, storage, secr
     const dataFor = (req) => ({ revision: parse(id, req.params.id), version: version(req) });
     router.use((_req, _res, next) => enabled ? next() :
         next(new HttpError(503, 'CMS_DISABLED', 'Contenido web aún no está habilitado en este entorno.')));
+    registerCmsCommercial(router, { database, actor, media, enabled: commercialEnabled, parse, version, send });
     router.get('/publicacion', async (req, res) => send(res, publicationEnabled
         ? await publication.status(actor(req)) : { habilitada: false }));
     router.post('/borradores/:id/publicar', async (req, res) => {
@@ -60,6 +62,11 @@ export function cmsRoutes(database, { enabled, publicationEnabled, storage, secr
         // Limita solicitudes simultáneas y valida los bytes antes del cambio transaccional del puntero.
         for (let offset = 0; offset < mediaIds.length; offset += 4) {
             await Promise.all(mediaIds.slice(offset, offset + 4).map((resource) => media.preview(actor(req), resource)));
+        }
+        if (commercialEnabled) {
+            const options = await commercialQuery(database, 'SELECT cms.web_configuracion($1,$2,NULL,NULL) AS result',
+                [actor(req),revision]);
+            if (options?.logoId) await media.preview(actor(req),options.logoId,'LOGO');
         }
         send(res, await publication.publish(actor(req), revision, expected, versionPortada));
     });

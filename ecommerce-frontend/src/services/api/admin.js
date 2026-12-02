@@ -6,6 +6,16 @@ export function createAdminApi(user, request = apiRequest) {
   const movements = (id) => `/inventario/productos/${id}/movimientos`;
   const draft = (id) => `/cms/borradores/${id}`;
   return {
+    cmsCommercial: (signal) => send("/cms/comercial/estado", { signal }),
+    cmsConfig: (id, signal) => send(`${draft(id)}/configuracion`, { signal }),
+    cmsSaveConfig: (id, version, body) => send(`${draft(id)}/configuracion`, { method:"PATCH",body,ifMatch:version }),
+    cmsCommercialPreview: (id) => send(`${draft(id)}/vista-comercial`),
+    cmsTrade: (signal) => send("/cms/comercial", { signal }),
+    cmsSaveTrade: (clase, id, version, body) => send(`/cms/comercial/operaciones/${clase}${id ? `/${id}` : ""}`,
+      { method:id ? "PATCH" : "POST", body, ifMatch:id ? version : undefined }),
+    cmsLogo: (id, signal) => send(`/cms/comercial/logos/${id}`, { signal, responseType:"blob" }),
+    cmsLogos: (signal) => send("/cms/comercial/logos", { signal }),
+    cmsUploadLogo: (file, key) => send("/cms/comercial/logos", { method:"POST",file,idempotencyKey:key }),
     cmsPublication: (signal) => send("/cms/publicacion", { signal }),
     cmsPublish: (id, version, versionPortada) => send(`${draft(id)}/publicar`, {
       method: "POST", body: { versionPortada }, ifMatch: version,

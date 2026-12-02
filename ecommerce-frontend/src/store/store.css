@@ -210,3 +210,5 @@
   .store-editorial-skeleton { animation: store-editorial-loading 1.5s ease-in-out infinite alternate; }
   @keyframes store-editorial-loading { to { opacity: .55; } }
 }
+
+.store-cms-logo { width: 44px; height: 44px; object-fit: contain; flex: none; }

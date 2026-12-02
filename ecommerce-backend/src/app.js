@@ -11,7 +11,7 @@ import { createImageService } from './modules/imagenes/image.service.js';
 import { cmsPublicRoutes } from './modules/cms/cms.public.routes.js';
 import { log } from './shared/log.js';
 
-export function createApp({ database, corsOrigin, verifyToken, imageStorage, imageSecret, imageLimit, cmsEnabled = false, cmsPublicationEnabled = false, logger = log }) {
+export function createApp({ database, corsOrigin, verifyToken, imageStorage, imageSecret, imageLimit, cmsEnabled = false, cmsPublicationEnabled = false, cmsCommercialEnabled = false, logger = log }) {
     const app = express();
     const images = createImageService({ database, storage: imageStorage, secret: imageSecret, limit: imageLimit, logger });
     app.disable('x-powered-by');
@@ -23,9 +23,9 @@ export function createApp({ database, corsOrigin, verifyToken, imageStorage, ima
     app.use(express.json({ limit: '32kb', inflate: false }));
     app.use('/api/v1/health', healthRoutes(database));
     app.use('/api/v1', userRoutes(database, verifyToken));
-    app.use('/api/v1', catalogRoutes(database, images));
-    app.use('/api/v1/inicio', cmsPublicRoutes(database, { enabled: cmsEnabled && cmsPublicationEnabled, storage: imageStorage, secret: imageSecret }));
-    app.use('/api/v1/admin', adminRoutes(database, verifyToken, images, { enabled: cmsEnabled, publicationEnabled: cmsPublicationEnabled, storage: imageStorage, secret: imageSecret }));
+    app.use('/api/v1', catalogRoutes(database, images, { commercialEnabled: cmsCommercialEnabled }));
+    app.use('/api/v1/inicio', cmsPublicRoutes(database, { enabled: cmsEnabled && cmsPublicationEnabled, commercialEnabled: cmsCommercialEnabled, storage: imageStorage, secret: imageSecret }));
+    app.use('/api/v1/admin', adminRoutes(database, verifyToken, images, { enabled: cmsEnabled, publicationEnabled: cmsPublicationEnabled, commercialEnabled: cmsCommercialEnabled, storage: imageStorage, secret: imageSecret }));
     app.use(notFound);
     app.use(errorHandler(logger));
     return app;

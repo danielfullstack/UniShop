@@ -7,6 +7,8 @@ const id = integer(2147483647);
 const tag = z.string().trim().min(1).max(100);
 const filters = z.strictObject({
     q: z.string().trim().max(150).optional(),
+    ids: z.string().regex(/^[1-9]\d*(?:,[1-9]\d*){0,23}$/).transform((value) => value.split(",").map(Number))
+        .pipe(z.array(z.number().int().max(2147483647))).optional(),
     categoria: id.optional(),
     marca: z.string().trim().min(1).max(100).optional(),
     oferta: z.literal('true').optional(),
