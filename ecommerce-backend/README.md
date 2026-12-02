@@ -350,3 +350,7 @@ El panel unificado gestiona productos y categorías mediante la API de PostgreSQ
 ## Galería de imágenes · Fase 4B
 
 El panel administrativo carga, previsualiza, ordena y desvincula imágenes mediante Express. Consulta el [diagnóstico de Storage, contrato de la API y procedimiento de prueba](src/modules/imagenes/README.md).
+
+## Inventario administrativo
+
+Consulta el [contrato y las pruebas del módulo](src/modules/inventario/README.md).
