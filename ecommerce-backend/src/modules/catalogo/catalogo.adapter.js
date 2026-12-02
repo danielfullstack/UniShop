@@ -3,7 +3,7 @@ import { assetPath, isManagedStorageAlias, parseImageReference } from '../imagen
 const privateKey = /^(?:token|accesstoken|signature|generation|generacion|hmac|attestation|atestacion|privatekey|credential|credentials)$/i;
 const signatureParameter = /^(?:token|access_token|signature|generation|hmac|x-goog-|x-amz-)/i;
 
-function imageUrl(reference) {
+export function imageUrl(reference) {
     try {
         const url = new URL(reference);
         if (isManagedStorageAlias(reference)) return null;

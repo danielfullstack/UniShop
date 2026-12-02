@@ -108,18 +108,18 @@ export default function AdminProducts() {
         <div className="manage-editor">
           {editor.loading ? <p role="status">Cargando producto…</p> : (
             <>
-              {details && <div className="manage-state">
-                <span className="manage-badge" data-state={details.estado}>{stateNames[details.estado]}</span>
-                <button type="button" disabled={saving} onClick={() => open(details.id)}>Recargar ficha</button>
-                <button type="button" disabled={saving || (details.estado !== "ACTIVO" && blockers.length > 0)}
-                  onClick={() => changeState(details)}>{details.estado === "ACTIVO" ? "Desactivar" : "Publicar"}</button>
-                {details.estado !== "ACTIVO" && blockers.length > 0 &&
-                  <ul>{blockers.map((item) => <li key={item}>{item}</li>)}</ul>}
-              </div>}
               <ProductForm key={details ? `${details.id}:${details.version}` : "new"} product={details}
-                categories={categories} saving={saving} onSave={save} onClose={close} />
-              {details && <AdminImages key={details.id} productId={details.id} api={api}
-                onAccessError={onAccessError} onChanged={() => refreshPublication(details.id)} />}
+                categories={categories} saving={saving} onSave={save} onClose={close}
+                publication={details && <div className="manage-state">
+                  <span className="manage-badge" data-state={details.estado}>{stateNames[details.estado]}</span>
+                  <button type="button" disabled={saving} onClick={() => open(details.id)}>Recargar ficha</button>
+                  <button type="button" disabled={saving || (details.estado !== "ACTIVO" && blockers.length > 0)}
+                    onClick={() => changeState(details)}>{details.estado === "ACTIVO" ? "Desactivar" : "Publicar"}</button>
+                  {details.estado !== "ACTIVO" && blockers.length > 0 &&
+                    <ul>{blockers.map((item) => <li key={item}>{item}</li>)}</ul>}
+                </div>}
+                images={details && <AdminImages key={details.id} productId={details.id} api={api}
+                  onAccessError={onAccessError} onChanged={() => refreshPublication(details.id)} />} />
             </>
           )}
         </div>
@@ -149,7 +149,7 @@ export default function AdminProducts() {
       </form>
       {listError && <div className="manage-actions"><p role="alert" className="manage-error">{adminErrorMessage(listError)}</p>
         <button type="button" onClick={() => { query.refresh(); categoryQuery.refresh(); }}>Reintentar</button></div>}
-      {query.loading && <p role="status">Cargando productos…</p>}
+      {query.loading && <p role="status" className="manage-skeleton">Cargando productos…</p>}
       {query.data && (
         <>
           <div className="manage-table-scroll" tabIndex="0" aria-label="Tabla de productos">

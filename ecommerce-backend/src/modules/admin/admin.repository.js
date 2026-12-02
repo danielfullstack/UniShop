@@ -63,7 +63,9 @@ export function createAdminRepository(db) {
             return one(`WITH filtered AS MATERIALIZED (SELECT ${baseFields} ${products} ${where}),
                 page AS (SELECT * FROM filtered ORDER BY ${order} LIMIT ${limit} OFFSET ${offset})
                 SELECT (SELECT count(*)::int FROM filtered) AS total,
-                    COALESCE((SELECT jsonb_agg(page ORDER BY ${order}) FROM page), '[]'::jsonb) AS rows`, values);
+                    COALESCE((SELECT jsonb_agg(page ORDER BY ${order}) FROM (SELECT page.*, image.id_imagen AS imagen_id,image.url AS imagen_url FROM page
+                      LEFT JOIN LATERAL (SELECT id_imagen,url FROM public.imagenes_producto i
+                        WHERE i.id_producto=page.id_producto ORDER BY i.orden LIMIT 1) image ON true) page), '[]'::jsonb) AS rows`, values);
         },
 
         getProduct(id, lock = false) {

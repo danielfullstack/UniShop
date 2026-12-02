@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Link, useOutletContext, useParams } from "react-router-dom";
 import EditorialBanner from "../store/EditorialBanner.jsx";
 import StoreCarousel from "../store/StoreCarousel.jsx";
 import { adminErrorMessage } from "../services/api/admin.js";
@@ -123,6 +123,9 @@ function BannerForm({ item, type, api, resources, busy, refresh, onAccessError, 
 
 export default function AdminCms() {
   const { api, onAccessError } = useOutletContext();
+  const panel = useParams()["*"]?.replace(/\/$/,"") || "";
+  const trade = panel === "campanas" || panel === "promociones";
+  const configuration = panel === "configuracion";
   const drafts = useAdminQuery(api.cmsDrafts, onAccessError);
   const [draft, setDraft] = useState(null);
   const [type, setType] = useState("CARRUSEL");
@@ -184,10 +187,22 @@ export default function AdminCms() {
   const order = (index, step) => !conflict && perform(() => api.cmsOrder(draft.id, draft.version,
     { tipo: type, ids: moveBanner(items, index, step) }), refreshDraft, "Orden actualizado.");
 
+  const commercialPanel = (selection) => commercial.data?.habilitado
+    ? <AdminCmsCommercial key={selection} api={api} draft={draft} onAccessError={onAccessError} selection={selection}
+        onDraftChanged={(result)=>setDraft((current)=>({...current,version:result.version}))} />
+    : commercial.loading ? <p className="manage-skeleton" role="status">Cargando configuración comercial…</p>
+      : <p role="status">El CMS comercial no está disponible.</p>;
+  if (trade) return <section className="manage-card cms-console">
+    <div className="manage-title"><h1>{panel === "campanas" ? "Campañas" : "Promociones"}</h1></div>
+    {commercialPanel(panel)}
+  </section>;
+  if (panel && !configuration) return <section className="manage-card"><h1>Sección no disponible</h1><Link to="/admin/contenido-web">Ir a Contenido web</Link></section>;
+
   return <section className="manage-card cms-console">
-    <header className="manage-title"><div><h1>Contenido web</h1><p>Carrusel y banners de la portada comercial</p></div>
+    <header className="manage-title"><div><h1>{configuration ? "Configuración comercial" : "Contenido web"}</h1><p>{configuration ? "Secciones, identidad y pie de página" : "Carrusel y banners de la portada comercial"}</p></div>
       <button type="button" className="manage-primary" disabled={busy || drafts.loading || Boolean(drafts.error)} onClick={create}>Crear borrador</button>
     </header>
+    {publication.data?.publicada && <p><span className="manage-badge" data-state="ACTIVO">Publicada</span> Revisión {publication.data.publicada}</p>}
     {drafts.loading && <p role="status">Cargando borradores…</p>}
     {drafts.error && <p className="manage-error" role="alert">{adminErrorMessage(drafts.error)}</p>}
     {status && <p className={status.error ? "manage-error" : "manage-success"} role={status.error ? "alert" : "status"}>{status.message}</p>}
@@ -196,7 +211,7 @@ export default function AdminCms() {
         <option value="" disabled>Seleccionar</option>
         {drafts.data.map(({ id }) => <option value={id} key={id}>Borrador {id}</option>)}
       </select></label>
-      {draft && <><span className="manage-badge">Versión {draft.version}</span>
+      {draft && <><span className="manage-badge" data-state="EN_EDICION">Borrador · Versión {draft.version}</span>
         <button type="button" disabled={busy} onClick={reloadForReview}>Recargar borrador</button></>}
     </div>}
     {publication.data?.habilitada && <div className="manage-actions">
@@ -219,7 +234,7 @@ export default function AdminCms() {
         <button type="button" disabled={busy} onClick={() => setConfirmPublish(false)}>Cancelar publicación</button>
       </div>
     </section>}
-    {draft && <>
+    {draft && !configuration && <>
       <nav className="manage-actions cms-sections" aria-label="Secciones de contenido">
         {Object.entries(blocks).map(([key, name]) => <button type="button" key={key} aria-pressed={type === key}
           disabled={busy} onClick={() => { setType(key); setEditor(null); setPreview(null); }}>{name}</button>)}
@@ -259,7 +274,7 @@ export default function AdminCms() {
         })}>Reconciliar</button>
       </div>)}
     </section>}
-    {commercial.data?.habilitado && <AdminCmsCommercial api={api} draft={draft} onAccessError={onAccessError}
-      onDraftChanged={(result)=>setDraft((current)=>({...current,version:result.version}))} />}
+    {configuration ? commercialPanel("portada") : commercial.data?.habilitado &&
+      <Link className="manage-link" to="/admin/contenido-web/configuracion">Configurar secciones e identidad</Link>}
   </section>;
 }

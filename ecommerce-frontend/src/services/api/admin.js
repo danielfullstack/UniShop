@@ -11,6 +11,7 @@ export function createAdminApi(user, request = apiRequest) {
     cmsSaveConfig: (id, version, body) => send(`${draft(id)}/configuracion`, { method:"PATCH",body,ifMatch:version }),
     cmsCommercialPreview: (id) => send(`${draft(id)}/vista-comercial`),
     cmsTrade: (signal) => send("/cms/comercial", { signal }),
+    cmsQuote: (body, signal) => send("/cms/comercial/cotizar", { method:"POST",body,signal }),
     cmsSaveTrade: (clase, id, version, body) => send(`/cms/comercial/operaciones/${clase}${id ? `/${id}` : ""}`,
       { method:id ? "PATCH" : "POST", body, ifMatch:id ? version : undefined }),
     cmsLogo: (id, signal) => send(`/cms/comercial/logos/${id}`, { signal, responseType:"blob" }),

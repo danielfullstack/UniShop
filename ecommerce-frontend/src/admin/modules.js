@@ -1,13 +1,15 @@
-export const adminModules = [
-  ["dashboard", "Dashboard", false],
-  ["productos", "Productos", true],
-  ["categorias", "Categorías", true],
-  ["contenido-web", "Contenido web", true],
-  ["inventario", "Inventario", true],
-  ["pedidos", "Pedidos", false],
-  ["clientes", "Clientes", false],
-  ["pagos", "Pagos", false],
-  ["cupones", "Cupones", false],
-  ["alertas", "Alertas", false],
-  ["informes", "Informes", false],
+export const adminGroups = [
+  ["Catálogo", [
+    ["productos", "Productos", "box"],
+    ["categorias", "Categorías", "tag"],
+    ["inventario", "Inventario", "disk"],
+  ]],
+  ["Comercial", [
+    ["contenido-web", "Contenido web", "monitor"],
+    ["contenido-web/campanas", "Campañas", "bolt"],
+    ["contenido-web/promociones", "Promociones", "tag"],
+    ["contenido-web/configuracion", "Configuración comercial", "menu"],
+  ]],
 ];
+
+export const futureModules = ["Dashboard", "Pedidos", "Clientes", "Informes"];

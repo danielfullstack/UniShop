@@ -1,16 +1,17 @@
-import { useCallback, useContext, useMemo, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useCallback, useContext, useMemo, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { adminErrorMessage, createAdminApi } from "../services/api/admin.js";
-import { adminModules } from "./modules.js";
+import { adminGroups, futureModules } from "./modules.js";
+import StoreBrand from "../store/StoreBrand.jsx";
+import StoreIcon from "../store/StoreIcon.jsx";
 import "./AdminPanel.css";
 
-export function PendingAdminModule({ name }) {
-  return <section className="manage-card"><h1>{name}</h1><p>Módulo pendiente de implementación.</p></section>;
-}
-
 export default function AdminPanel() {
+  const { pathname } = useLocation();
+  const current = adminGroups.flatMap(([, items])=>items).find(([path])=>`/admin/${path}`===pathname.replace(/\/$/,""));
   const { user, apiUser, logout, retryProfile } = useContext(AuthContext);
+  const menuButton = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accessError, setAccessError] = useState(null);
   const api = useMemo(() => createAdminApi(apiUser), [apiUser]);
@@ -35,25 +36,37 @@ export default function AdminPanel() {
   }
 
   return (
-    <div className="manage-shell">
+    <div className="manage-shell" onKeyDown={(event)=>{
+      if(event.key==="Escape" && menuOpen) { setMenuOpen(false); menuButton.current?.focus(); }
+    }}>
       <header className="manage-header">
-        <div>
-          <p className="manage-kicker">UniShop</p>
-          <div className="manage-heading">Administración</div>
+        <div className="manage-brand"><StoreBrand /><span>Administración</span></div>
+        <div className="manage-header-actions">
+          <div className="manage-identity"><strong>{user?.displayName || "Administrador"}</strong><span>{user?.email}</span></div>
+          <button type="button" onClick={logout}>Cerrar sesión</button>
+          <button type="button" className="manage-menu-toggle" ref={menuButton} aria-expanded={menuOpen} aria-controls="manage-nav"
+            onClick={() => setMenuOpen((open) => !open)}><StoreIcon name="menu" size={18} />{menuOpen ? "Cerrar menú" : "Menú"}</button>
         </div>
-        <div className="manage-identity"><strong>{user.displayName}</strong><span>{user.email}</span></div>
-        <button type="button" className="manage-menu-toggle" aria-expanded={menuOpen} aria-controls="manage-nav"
-          onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Cerrar menú" : "Menú administrativo"}</button>
       </header>
       <div className="manage-layout">
-        <nav id="manage-nav" aria-label="Módulos administrativos" className={menuOpen ? "manage-nav is-open" : "manage-nav"}>
-          {adminModules.map(([path, label, enabled]) => (
-            <NavLink key={path} to={path} onClick={() => setMenuOpen(false)}>
-              <span>{label}</span>{!enabled && <small>Pendiente</small>}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="manage-content"><Outlet context={{ api, onAccessError }} /></div>
+        <aside id="manage-nav" className={menuOpen ? "manage-nav is-open" : "manage-nav"}>
+          <nav aria-label="Módulos administrativos">
+            {adminGroups.map(([title,items])=><div className="manage-nav-group" key={title}>
+              <h2>{title}</h2>
+              {items.map(([path,label,icon])=><NavLink key={path} to={"/admin/"+path} end onClick={()=>setMenuOpen(false)}>
+                <StoreIcon name={icon} size={19} /><span>{label}</span>
+              </NavLink>)}
+            </div>)}
+          </nav>
+          <details className="manage-future"><summary>Próximos módulos</summary><ul>
+            {futureModules.map((name)=><li key={name}>{name}</li>)}
+          </ul></details>
+        </aside>
+        <div className="manage-content">
+          {current && <nav className="manage-breadcrumb" aria-label="Ruta administrativa"><Link to="/admin">Administración</Link>
+            <StoreIcon name="chevron" size={14} /><span aria-current="page">{current[1]}</span></nav>}
+          <Outlet context={{api,onAccessError}} />
+        </div>
       </div>
     </div>
   );

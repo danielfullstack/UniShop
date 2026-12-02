@@ -3,6 +3,8 @@ import { apiRequest } from "../services/api/client.js";
 import { adminErrorMessage } from "../services/api/admin.js";
 import { useAdminQuery } from "./useAdminQuery.js";
 import StoreCmsSections from "../store/StoreCmsSections.jsx";
+import ProductPicker from "./ProductPicker.jsx";
+import { formatPEN } from "../utils/formatPEN";
 import { limaInput } from "./cmsEditor.js";
 
 const sections = {
@@ -11,13 +13,11 @@ const sections = {
   DESTACADOS:["Productos destacados",4],NUEVOS:["Nuevos ingresos",4],
 };
 
-const options = async (signal, q) => {
-  const [productos,categorias,marcas] = await Promise.all([
-    apiRequest("/productos",{query:new URLSearchParams(q ? {limite:100,q} : {limite:100}),signal}),
+const options = async (signal) => {
+  const [categorias,marcas] = await Promise.all([
     apiRequest("/categorias",{signal}),apiRequest("/marcas",{signal}),
   ]);
   return {
-    DESTACADOS:productos.map((p)=>[String(p.id),p.nombre]),
     CATEGORIAS:categorias.map((c)=>[String(c.id),c.nombre]),
     MARCAS:marcas.map((m)=>[m.nombre.trim().toLowerCase(),m.nombre]),
   };
@@ -79,7 +79,7 @@ function CommercialPreview({ preview, api }) {
   </section>;
 }
 
-function LayoutForm({ api, initial, choices, logos, save, loadPreview, upload, busy }) {
+function LayoutForm({ api,onAccessError, initial, choices, logos, save, loadPreview, upload, busy }) {
   const [config,setConfig] = useState(() => normalized(initial));
   const [preview,setPreview] = useState(null);
   const [uploadAttempt,setUploadAttempt] = useState(null);
@@ -128,6 +128,8 @@ function LayoutForm({ api, initial, choices, logos, save, loadPreview, upload, b
         <label>Título<input value={s.titulo ?? ""} maxLength={120} onChange={(e)=>changeSection(i,{titulo:nullable(e.target.value)})} /></label>
         <label>Límite<input type="number" min={1} max={s.tipo.startsWith("BANNER") || s.tipo==="CARRUSEL" ? sections[s.tipo][1] : s.tipo==="CATEGORIAS" ? 8 : s.tipo==="MARCAS" ? 6 : 12}
           value={s.limite} onChange={(e)=>changeSection(i,{limite:Number(e.target.value)})} /></label>
+        {s.tipo==="DESTACADOS" && <ProductPicker api={api} onAccessError={onAccessError}
+          value={s.items} onChange={(items)=>changeSection(i,{items})} limit={s.limite} disabled={busy} />}
         {choices[s.tipo] && <label>Seleccionar {sections[s.tipo][0].toLowerCase()}
           <select multiple value={s.items} onChange={(e)=>changeSection(i,{items:selectValues(e)})}>
             {[...choices[s.tipo],...s.items.filter((id)=>!choices[s.tipo].some(([value])=>value===id)).map((id)=>[id,id])].map(([id,label])=>
@@ -144,9 +146,42 @@ function LayoutForm({ api, initial, choices, logos, save, loadPreview, upload, b
   </form>;
 }
 
-function TradeForm({ list, products, busy, save, clase, item }) {
+function tradeStatus(item, campaigns) {
+  if (item.estado!=="HABILITADA") return {BORRADOR:"Borrador",DESACTIVADA:"Desactivada",ARCHIVADA:"Archivada"}[item.estado] ?? item.estado;
+  const now=Date.now();
+  const linked=item.campana ? campaigns.find(({id})=>id===item.campana) : null;
+  if (now>=Date.parse(item.fin) || (linked && now>=Date.parse(linked.fin))) return "Vencida";
+  if (item.campana && linked?.estado!=="HABILITADA") return "Campaña no habilitada";
+  return now<Date.parse(item.inicio) || (linked && now<Date.parse(linked.inicio)) ? "Programada" : "Vigente";
+}
+
+function PriceQuote({ api, selected, type, value, onAccessError }) {
+  const [snapshot,setSnapshot]=useState(null);
+  const fingerprint=JSON.stringify([type,value,selected]);
+  const request=useCallback((signal)=>snapshot?.key===fingerprint
+    ? api.cmsQuote(snapshot.payload,signal) : Promise.resolve(null),[api,fingerprint,snapshot]);
+  const result=useAdminQuery(request,onAccessError);
+  const canQuote=selected.length>0 && /^\d{1,8}(?:\.\d{1,2})?$/.test(value) && Number(value)>0 &&
+    (type!=="PORCENTAJE" || Number(value)<100);
+  return <div className="manage-price-quote">
+    <button type="button" disabled={!canQuote} onClick={()=>setSnapshot({
+      key:fingerprint,payload:{productos:selected.map(Number),tipo:type,valor:value},
+    })}>Calcular precios</button>
+    {snapshot?.key===fingerprint && result.loading && <p role="status">Calculando precios…</p>}
+    <Notice error={result.error} />
+    {result.data?.length>0 && <div className="manage-table-scroll" tabIndex={0} aria-label="Vista previa de precios">
+      <table className="manage-table" aria-label="Vista previa de precios"><thead><tr><th>Producto</th><th>Base</th><th>Vigente</th><th>Descuento propuesto</th><th>Precio propuesto</th></tr></thead>
+        <tbody>{result.data.map((row)=><tr key={row.id}><th scope="row">{row.nombre}</th><td>{formatPEN(row.base)}</td>
+          <td>{formatPEN(row.vigente)}</td><td>{row.descuento ? formatPEN(row.descuento) : "—"}</td>
+          <td>{row.propuesto ? formatPEN(row.propuesto) : "Sin rebaja aplicable"}</td></tr>)}</tbody></table>
+    </div>}
+  </div>;
+}
+
+function TradeForm({ list, api, onAccessError, busy, save, clase, item }) {
   const campaign = clase === "campanas";
   const [type,setType] = useState(item?.tipo ?? "PORCENTAJE");
+  const [value,setValue]=useState(String(item?.porcentaje ?? item?.precio_fijo ?? ""));
   const [selected,setSelected] = useState(item?.productos.map(String) ?? []);
   return <form className="manage-editor cms-form" onSubmit={(event)=>{
     event.preventDefault();
@@ -164,42 +199,32 @@ function TradeForm({ list, products, busy, save, clase, item }) {
       {campaign ? <label>Descripción<textarea name="descripcion" maxLength={500} defaultValue={item?.descripcion ?? ""} /></label> : <>
         <label>Campaña<select name="campana" defaultValue={item?.campana ?? ""}><option value="">Sin campaña</option>
           {list.campanas.map((c)=><option value={c.id} key={c.id}>{c.nombre}</option>)}</select></label>
-        <label>Tipo<select value={type} onChange={(e)=>setType(e.target.value)}>
+        <label>Tipo<select value={type} onChange={(e)=>{setType(e.target.value);setValue("");}}>
           <option value="PORCENTAJE">Porcentaje</option><option value="PRECIO_FIJO">Precio fijo</option></select></label>
         <label>Valor<input name="valor" key={type} type="number" step=".01" required min=".01"
           max={type==="PORCENTAJE" ? 99.99 : 99999999.99}
-          defaultValue={(type==="PORCENTAJE" ? item?.porcentaje : item?.precio_fijo) ?? ""} /></label>
+          value={value} onChange={(e)=>setValue(e.target.value)} /></label>
         <label>Prioridad<input name="prioridad" type="number" min={0} max={100} defaultValue={item?.prioridad ?? 0} /></label>
       </>}
       <label>Inicio en Lima<input name="inicio" type="datetime-local" required defaultValue={limaInput(item?.inicio)} /></label>
       <label>Fin en Lima<input name="fin" type="datetime-local" required defaultValue={limaInput(item?.fin)} /></label>
-      <label>Productos<select multiple required value={selected} onChange={(e)=>setSelected(selectValues(e))}>
-        {[...products,...selected.filter((id)=>!products.some(([value])=>value===id)).map((id)=>[id,id])].map(([id,label])=>
-          <option value={id} key={id}>{label}</option>)}
-      </select></label>
+      <ProductPicker api={api} onAccessError={onAccessError} value={selected} onChange={setSelected} disabled={busy} />
+      {!campaign && <PriceQuote api={api} onAccessError={onAccessError} selected={selected} type={type} value={value} />}
       {item && <label>Estado<select name="estado" defaultValue={item.estado}>
         <option value="BORRADOR">Borrador</option><option value="HABILITADA">Habilitada</option>
         <option value="DESACTIVADA">Desactivada</option>
       </select></label>}
-      <button className="manage-primary">{item ? "Guardar cambios" : "Crear borrador comercial"}</button>
+      <button className="manage-primary" disabled={!selected.length}>{item ? "Guardar cambios" : "Crear borrador comercial"}</button>
     </fieldset>
   </form>;
 }
 
-export default function AdminCmsCommercial({ api,draft,onDraftChanged,onAccessError }) {
+export default function AdminCmsCommercial({ api,draft,onDraftChanged,onAccessError,selection }) {
   const loadConfig=useCallback((signal)=>draft?.id ? api.cmsConfig(draft.id,signal) : Promise.resolve(null),[api,draft]);
   const layout=useAdminQuery(loadConfig,onAccessError);
   const trade=useAdminQuery(api.cmsTrade,onAccessError);
   const logos=useAdminQuery(api.cmsLogos,onAccessError);
-  const [query,setQuery]=useState("");
-  const [available,setAvailable]=useState(null);
-  const loadOptions=useCallback(async (signal)=>{
-    const result=await options(signal,query);
-    if (!signal.aborted) setAvailable(result);
-    return result;
-  },[query]);
-  const choices=useAdminQuery(loadOptions,onAccessError);
-  const [selection,setSelection]=useState("portada");
+  const choices=useAdminQuery(options,onAccessError);
   const [editing,setEditing]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);
@@ -212,31 +237,22 @@ export default function AdminCmsCommercial({ api,draft,onDraftChanged,onAccessEr
     finally { setBusy(false); }
   }
   return <section className="manage-card" aria-label="CMS comercial">
-    <h2>CMS comercial</h2>
-    <div className="manage-actions">{[["portada","Secciones e identidad"],["campanas","Campañas"],["promociones","Promociones"]].map(([key,label])=>
-      <button key={key} type="button" disabled={busy} aria-pressed={selection===key} onClick={()=>{setSelection(key);setEditing("");setError(null);}}>{label}</button>)}</div>
-    <form className="manage-actions" role="search" onSubmit={(event)=>{
-      event.preventDefault();
-      setQuery(new FormData(event.currentTarget).get("q").trim());
-    }}>
-      <label>Buscar productos para seleccionar<input type="search" name="q" maxLength={150} /></label>
-      <button>Buscar</button>
-    </form>
+    <h2>{selection==="portada" ? "Secciones e identidad" : selection==="campanas" ? "Gestión de campañas" : "Gestión de promociones"}</h2>
     <Notice error={error ?? choices.error ?? (selection==="portada" ? layout.error ?? logos.error : trade.error)} />
     {message && <p role="status">{message}</p>}
     {selection==="portada" && (!draft ? <p>Selecciona un borrador para configurar el inicio.</p> :
-      layout.data && available && <LayoutForm api={api} key={draft.id+":"+layout.data.version} initial={layout.data}
-        choices={available} logos={logos.data ?? []} busy={busy}
+      layout.data && choices.data && <LayoutForm api={api} onAccessError={onAccessError} key={draft.id+":"+layout.data.version} initial={layout.data}
+        choices={choices.data} logos={logos.data ?? []} busy={busy}
         save={(body)=>run(()=>api.cmsSaveConfig(draft.id,layout.data.version,body),onDraftChanged,"Configuración guardada.")}
         loadPreview={(accept)=>run(()=>api.cmsCommercialPreview(draft.id),accept)}
         upload={({file,key},accept)=>run(()=>api.cmsUploadLogo(file,key),(logo)=>{logos.refresh();accept(logo.id);},"Logo listo.")} />)}
-    {selection!=="portada" && trade.data && available && <>
+    {selection!=="portada" && trade.data && <>
       <label>Editar o crear<select value={editing} disabled={busy} onChange={(e)=>setEditing(e.target.value)}>
         <option value="">Crear</option>
-        {trade.data[selection].map((item)=><option value={item.id} key={item.id}>{item.nombre} · {item.estado}</option>)}
+        {trade.data[selection].map((item)=><option value={item.id} key={item.id}>{item.nombre} · {tradeStatus(item,trade.data.campanas)}</option>)}
       </select></label>
       <TradeForm key={selection+":"+editing+":"+(trade.data[selection].find((x)=>x.id===editing)?.version ?? "")}
-        list={trade.data} products={available.DESTACADOS} clase={selection} busy={busy}
+        list={trade.data} api={api} onAccessError={onAccessError} clase={selection} busy={busy}
         item={trade.data[selection].find((x)=>x.id===editing)}
         save={(clase,item,body)=>run(()=>api.cmsSaveTrade(clase,item?.id,item?.version,body),
           (result)=>{trade.refresh();setEditing(result.id);},"Operación guardada.")} />

@@ -294,6 +294,12 @@ test('CMS privado en PostgreSQL descartable y Storage simulado', async (t) => {
                 FROM public.estados_producto CROSS JOIN (VALUES('CMS-T1','Sintético uno',100),('CMS-T2','Sintético dos',70)) v(sku,nombre,precio)
                 WHERE estados_producto.nombre='ACTIVO' RETURNING id_producto`);
             const id=product.id_producto;
+            const quote={productos:[id],tipo:'PORCENTAJE',valor:'12.55'};
+            assert.equal((await api(ns+'/comercial/cotizar',{method:'POST',token:'cliente.x.y',body:quote})).status,403);
+            const proposed=await json(await api(ns+'/comercial/cotizar',{method:'POST',body:quote}),200);
+            assert.deepEqual(proposed.map(({base,vigente,propuesto,descuento})=>[base,vigente,propuesto,descuento]),
+                [['100.00','100.00','87.45','12.55']]);
+            assert.equal((await api(ns+'/comercial/cotizar',{method:'POST',body:{...quote,valor:'100'}})).status,400);
             const publication=await json(await api(ns+'/publicacion'),200);
             let draft=await json(await api(ns+'/borradores',{method:'POST'}),201);
             const draftPath=ns+'/borradores/'+draft.id;
