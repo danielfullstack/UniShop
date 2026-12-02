@@ -10,7 +10,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
-import { db } from "../firebase/firebaseConfig";
+import { db } from "../firebase/firebaseLegacy.js";
 import { ProductAdapter } from "../adapters/ProductAdapter";
 
 const productsCollection = collection(db, "productos");

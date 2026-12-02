@@ -2,7 +2,7 @@ import React, { createContext, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { experimentalCatalog } from "../config/catalog";
 import { apiProductRepository } from "../repositories/ApiProductRepository";
-import { productRepository } from "../repositories/FirebaseProductRepository";
+const loadLegacy = () => import("../repositories/FirebaseProductRepository.js").then((module) => module.productRepository);
 
 // eslint-disable-next-line react-refresh/only-export-components -- The context and its provider belong together.
 export const ProductContext = createContext();
@@ -69,19 +69,23 @@ export function ProductProvider({ children }) {
       return () => controller.abort();
     }
 
-    const unsubscribe = productRepository.subscribe(
-      (rows) => {
+    let cancelled = false;
+    let unsubscribe;
+    const fail = () => {
+      if (cancelled) return;
+      setError("No se pudo cargar el catálogo. Intenta actualizar la página.");
+      setLoading(false);
+    };
+    loadLegacy().then((repository) => {
+      if (cancelled) return;
+      unsubscribe = repository.subscribe((rows) => {
+        if (cancelled) return;
         setProducts(rows);
         setError("");
         setLoading(false);
-      },
-      (firebaseError) => {
-        console.error("No se pudo cargar el catálogo de Firebase:", firebaseError);
-        setError("No se pudo cargar el catálogo. Intenta actualizar la página.");
-        setLoading(false);
-      }
-    );
-    return unsubscribe;
+      }, fail);
+    }).catch(fail);
+    return () => { cancelled = true; unsubscribe?.(); };
   }, [legacyRoute]);
 
   useEffect(() => {
@@ -171,12 +175,12 @@ export function ProductProvider({ children }) {
   };
 
   const resetFilters = () => { setPage(1); setFilters({ ...initialFilters }); };
-  const addProduct = catalogWrite((product) => productRepository.add(product));
-  const updateProduct = catalogWrite((id, product) => productRepository.update(id, product));
-  const removeProduct = catalogWrite((id) => productRepository.remove(id));
-  const setStock = catalogWrite((id, stock) => productRepository.setStock(id, stock));
-  const decrementStock = catalogWrite((id, quantity) => productRepository.decrementStocks([{ id, cantidad: quantity }]));
-  const decrementStocks = catalogWrite((items) => productRepository.decrementStocks(items));
+  const addProduct = catalogWrite(async (product) => (await loadLegacy()).add(product));
+  const updateProduct = catalogWrite(async (id, product) => (await loadLegacy()).update(id, product));
+  const removeProduct = catalogWrite(async (id) => (await loadLegacy()).remove(id));
+  const setStock = catalogWrite(async (id, stock) => (await loadLegacy()).setStock(id, stock));
+  const decrementStock = catalogWrite(async (id, quantity) => (await loadLegacy()).decrementStocks([{ id, cantidad: quantity }]));
+  const decrementStocks = catalogWrite(async (items) => (await loadLegacy()).decrementStocks(items));
 
   const value = {
     products,

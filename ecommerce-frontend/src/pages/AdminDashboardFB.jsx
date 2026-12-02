@@ -1,7 +1,8 @@
 import React, { useContext, useEffect, useState } from "react";
 import { AuthContext } from "../context/AuthContext";
 import { formatPEN } from "../utils/formatPEN";
-import { db, storage } from "../firebase/firebaseConfig";
+import { db } from "../firebase/firebaseLegacy.js";
+import { app } from "../firebase/firebaseConfig.js";
 import {
   addDoc,
   collection,
@@ -13,7 +14,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
 
 function AdminDashboardFB() {
   const { user, isAuthenticated, isAdmin } = useContext(AuthContext);
@@ -194,5 +195,7 @@ function AdminDashboardFB() {
     </div>
   );
 }
+
+const storage = getStorage(app);
 
 export default AdminDashboardFB;

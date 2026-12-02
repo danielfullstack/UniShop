@@ -1,16 +1,8 @@
 import { lazy, Suspense } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
-import Cart from "./pages/Cart";
-import Products from "./pages/Products";
-import LoginForm from "./pages/LoginForm";
-import UserProfile from "./pages/UserProfile";
-import AdminPanel, { PendingAdminModule } from "./admin/AdminPanel";
-import { adminModules } from "./admin/modules.js";
-import Wishlist from "./pages/Wishlist";
 import Home from "./pages/Home";
-import PasswordReset from "./pages/PasswordReset";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import { experimentalCatalog } from "./config/catalog";
@@ -19,6 +11,13 @@ import { StoreCatalogProvider } from "./store/StoreCatalogProvider.jsx";
 import { StoreEditorialProvider } from "./store/StoreEditorialProvider.jsx";
 import "./store/store.css";
 
+const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
+const Cart = lazy(() => import("./pages/Cart.jsx"));
+const Products = lazy(() => import("./pages/Products.jsx"));
+const LoginForm = lazy(() => import("./pages/LoginForm.jsx"));
+const UserProfile = lazy(() => import("./pages/UserProfile.jsx"));
+const Wishlist = lazy(() => import("./pages/Wishlist.jsx"));
+const PasswordReset = lazy(() => import("./pages/PasswordReset.jsx"));
 const StoreCatalog = lazy(() => import("./store/StoreCatalog.jsx"));
 const StoreDetail = lazy(() => import("./store/StoreDetail.jsx"));
 const Checkout = lazy(() => import("./pages/Checkout"));
@@ -32,10 +31,12 @@ function CatalogOnly() {
 }
 
 function App() {
+  const { pathname } = useLocation();
+  const administrative = /^\/admin(?:\/|$)/.test(pathname) && pathname !== "/admin/login";
   return (
     <StoreCatalogProvider>
       <StoreEditorialProvider>
-      <Navbar />
+      {!administrative && <Navbar />}
       <main className="app-main" id="contenido">
         <Suspense fallback={<p className="store-shell" role="status">Cargando página…</p>}>
           <Routes>
@@ -54,19 +55,17 @@ function App() {
             <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>}>
               <Route index element={<Navigate to="productos" replace />} />
               <Route path="productos" element={<AdminProducts />} />
-              <Route path="contenido-web" element={<AdminCms />} />
+              <Route path="contenido-web/*" element={<AdminCms />} />
               <Route path="inventario" element={<AdminInventory />} />
               <Route path="categorias" element={<AdminCategories />} />
-              {adminModules.filter(([, , enabled]) => !enabled).map(([path, name]) => (
-                <Route key={path} path={path} element={<PendingAdminModule name={name} />} />
-              ))}
+              <Route path="*" element={<Navigate to="productos" replace />} />
             </Route>
             <Route path="/admin-fb" element={<Navigate to="/admin" replace />} />
             <Route path="*" element={<h2>Página no encontrada</h2>} />
           </Routes>
         </Suspense>
       </main>
-      <Footer />
+      {!administrative && <Footer />}
       </StoreEditorialProvider>
     </StoreCatalogProvider>
   );

@@ -113,3 +113,17 @@ La ficha proporciona miniaturas, ampliación en un diálogo nativo con Escape y 
 Para probar el flujo visual, utiliza Auth Emulator, Storage simulado y PostgreSQL descartable con más de doce productos publicados, marcas, un producto agotado, algún producto reservado, dos fotos en una ficha y relaciones activas e inactivas. Comprueba la URL al aplicar filtros, el cambio de orden, la paginación, el regreso del foco al cerrar la galería, una ficha 404 y la recuperación al restablecer la conexión.
 
 La regresión de navegador reside en `test/storefront.browser.mjs`. Invoca `verifyStorefrontLayout(page, { origin, productId, name, width })` con la ficha sintética de dos fotos gestionadas y Chromium en cada ancho.
+
+## Panel administrativo y carga inicial
+
+El panel usa rutas separadas para Productos, Categorías, Inventario, Contenido web, Campañas, Promociones y Configuración comercial. Los módulos futuros aparecen como texto. La ficha de producto separa identidad, precios, imágenes, características, especificaciones, inventario y publicación. Las especificaciones editables admiten texto, número con unidad y sí/no. Las estructuras JSONB existentes conservan su valor si se dejan intactas. El stock disponible se muestra como lectura y sus ajustes se registran desde Inventario.
+
+El selector de productos consulta páginas de ocho resultados con búsqueda y filtros en el backend. Los IDs seleccionados permanecen al cambiar de página o filtro. La cotización previa de una promoción compara precio base, precio vigente resuelto por PostgreSQL y precio propuesto. La vigencia, la prioridad entre promociones y la elegibilidad de campañas siguen a cargo del resolvedor de 009.
+
+### Rendimiento y seguridad
+
+La línea base del cierre comercial fue 895,23 kB de JavaScript minificado y 275,44 kB gzip en el bloque principal. Las rutas administrativas y heredadas se cargan bajo demanda. Firebase Authentication sigue en el arranque y Firestore se carga al entrar a las rutas heredadas. Analytics se carga después de la ventana de arranque. Firebase Storage se conserva para el código heredado y la galería actual mantiene su flujo mediante Express.
+
+En cinco cargas en frío por versión, Chromium simuló 150 ms de latencia, 200 kB/s de bajada y CPU a 4× de ralentización. Con la misma portada de respaldo y respuestas API controladas, la mediana de JavaScript transferido hasta decodificar la primera imagen pasó de 275,44 a 127,28 kB. El primer pintado de contenido pasó de 2,12 a 1,24 s y la primera imagen decodificada de 2,61 a 1,77 s. Son mediciones locales bajo condiciones controladas.
+
+Firebase 12.19.0 depende de Firestore 4.17.2, que pide gRPC `~1.9.0`. npm agrupaba los avisos [GHSA-m9gg-hp2v-232j](https://github.com/grpc/grpc-node/security/advisories/GHSA-m9gg-hp2v-232j) y [GHSA-f596-whhp-79r4](https://github.com/grpc/grpc-node/security/advisories/GHSA-f596-whhp-79r4) en cuatro entradas de la cadena. El override se limita a Firestore y fija gRPC 1.14.7. La versión fijada queda fuera del rango declarado por Firebase. El SDK pasó escritura, suscripción, lectura, actualización y borrado de datos sintéticos en Firestore Emulator. Revisa el override cuando Firebase amplíe su rango. La retirada de Firestore queda ligada a la migración de carrito, favoritos y checkout.
