@@ -1,5 +1,21 @@
 import assert from "node:assert/strict";
 
+export async function verifyContainedPhoto(photo) {
+  await photo.evaluate(async (image) => image.decode());
+  const layout = await photo.evaluate((image) => {
+    const frame = image.parentElement.getBoundingClientRect();
+    const box = image.getBoundingClientRect();
+    return { fit:getComputedStyle(image).objectFit, position:getComputedStyle(image).objectPosition,
+      sameFrame:frame.width === box.width && frame.height === box.height && frame.top === box.top && frame.left === box.left,
+      naturalWidth:image.naturalWidth, naturalHeight:image.naturalHeight };
+  });
+  assert.equal(layout.fit,"contain");
+  assert.equal(layout.position,"50% 50%");
+  assert.equal(layout.sameFrame,true);
+  assert.ok(layout.naturalWidth && layout.naturalHeight);
+  return layout;
+}
+
 // The caller supplies a Chromium page and a published synthetic product with two managed photos.
 export async function verifyStorefrontLayout(page, { origin, productId, name, width }) {
   await page.setViewportSize({ width, height: 960 });
@@ -24,6 +40,7 @@ export async function verifyStorefrontLayout(page, { origin, productId, name, wi
   const mainPhoto = page.getByRole("img", { name: `${name}, imagen 1 de 2`, exact: true });
   assert.equal(await mainPhoto.getAttribute("fetchpriority"), "high");
   assert.match(await mainPhoto.getAttribute("src"), /\/api\/v1\/productos\/\d+\/imagenes\/\d+\/archivo$/);
+  await verifyContainedPhoto(mainPhoto);
   await checkWidth();
   await page.getByRole("button", { name: "Ver imagen 2 de 2", exact: true }).press("Enter");
   const zoom = page.getByRole("button", { name: "Ampliar imagen" });
@@ -35,5 +52,5 @@ export async function verifyStorefrontLayout(page, { origin, productId, name, wi
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await zoom.evaluate((button) => document.activeElement === button), true);
-  assert.equal(await page.getByRole("button", { name: /Comprar|Agregar al carrito/ }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: /Comprar ahora/ }).count(), 0);
 }

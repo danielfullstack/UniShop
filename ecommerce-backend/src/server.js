@@ -13,6 +13,7 @@ function start(config) {
     const app = createApp({
         database: pool, corsOrigin: config.corsOrigin, verifyToken,
         imageStorage, imageSecret: config.images.secret, imageLimit: config.images.limit, cmsEnabled: config.cmsEnabled,
+        checkout: config.checkout,
         cmsPublicationEnabled: config.cmsPublicationEnabled, cmsCommercialEnabled: config.cmsCommercialEnabled,
     });
     const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, app);

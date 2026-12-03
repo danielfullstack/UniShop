@@ -65,6 +65,7 @@ export default function Navbar() {
       <nav id="store-menu" className="store-header-menu" aria-label="Más opciones" hidden={activeMenu !== "main"}>
         <Link to="/" onClick={close}>Inicio</Link>
         <Link to="/catalogo" onClick={close}>Catálogo</Link>
+        {isAuthenticated && <Link to="/pedidos" onClick={close}>Mis pedidos</Link>}
         {isAdmin && <Link to="/admin" onClick={close}>Administración</Link>}
         {isAuthenticated && <button className="logout-button" type="button" onClick={() => { logout(); close(); }}>Cerrar sesión</button>}
       </nav>

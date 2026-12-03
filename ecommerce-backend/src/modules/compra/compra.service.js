@@ -61,16 +61,20 @@ export function createPurchaseService(pool, commercialEnabled) {
             const [quoted]=await repo.quote([{id,cantidad:quantity+(increment ? line?.cantidad??0 : 0)}]);
             if (!quoted.cantidad) throw new HttpError(409,quoted.motivo,'El producto ya no está disponible.');
             await repo.putItems(cartId,[{id,cantidad:quoted.cantidad}]);
+            if (line && quoted.cantidad<line.cantidad) await repo.clampPendingOrders(user,[{id,cantidad:quoted.cantidad}]);
             return {...await cart(repo,user),ajustes:quoted.motivo ? [adjustment(quoted)] : []};
         }),
         remove:(user,id,version)=>modify(user,async (repo,cartId,lockedVersion)=>{
             checkVersion(lockedVersion,version);
             await repo.removeItem(cartId,id);
+            await repo.clampPendingOrders(user,[{id,cantidad:0}]);
             return cart(repo,user);
         }),
         clear:(user,version)=>modify(user,async (repo,cartId,lockedVersion)=>{
             checkVersion(lockedVersion,version);
+            const saved=await repo.readCart(user);
             await repo.clear(cartId);
+            await repo.clampPendingOrders(user,saved.items.map(({id})=>({id,cantidad:0})));
             return cart(repo,user);
         }),
         sync:(user,key,items)=>modify(user,async (repo,cartId)=>{
@@ -91,6 +95,7 @@ export function createPurchaseService(pool, commercialEnabled) {
             const discard=checked.filter((row)=>!row.cantidad).map((row)=>row.id);
             if (discard.length) await repo.removeItems(cartId,discard);
             await repo.putItems(cartId,available.map(({id,cantidad})=>({id,cantidad})));
+            await repo.clampPendingOrders(user,checked.map(({id,cantidad})=>({id,cantidad})));
             const ajustes=checked.filter((item)=>item.motivo).map(adjustment);
             await repo.saveReceipt(cartId,key,{fingerprint,ajustes});
             return {...await cart(repo,user),ajustes,repetida:false};

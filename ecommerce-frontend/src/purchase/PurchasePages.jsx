@@ -114,12 +114,3 @@ export function PurchaseFavorites() {
     </SectionState>
   </div>;
 }
-
-export function CheckoutPending() {
-  return <div className="store-shell purchase-page">
-    <StoreBreadcrumb items={[{name:"Inicio",to:"/"},{name:"Carrito",to:"/carrito"},{name:"Compra"}]} />
-    <h1>Confirmación de compra</h1>
-    <p>Los pedidos y pagos estarán disponibles en la Fase 6. Tus productos siguen en el carrito.</p>
-    <Link className="store-button" to="/carrito">Volver al carrito</Link>
-  </div>;
-}

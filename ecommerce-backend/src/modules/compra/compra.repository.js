@@ -1,4 +1,5 @@
 import { assetPath, parseImageReference } from '../imagenes/image.reference.js';
+import { marker as orderMetadataPrefix } from '../pedidos/order-policy.js';
 import { imageUrl } from '../catalogo/catalogo.adapter.js';
 
 function image(row) {
@@ -64,6 +65,21 @@ export function createPurchaseRepository(db, commercialEnabled) {
         removeItem: (cart,id) => db.query('DELETE FROM public.carrito_detalle WHERE id_carrito=$1 AND id_producto=$2',[cart,id]),
         removeItems: (cart,ids) => db.query('DELETE FROM public.carrito_detalle WHERE id_carrito=$1 AND id_producto=ANY($2::int[])',[cart,ids]),
         clear: (cart) => db.query('DELETE FROM public.carrito_detalle WHERE id_carrito=$1',[cart]),
+        async clampPendingOrders(user, lines) {
+            if (!lines.length) return;
+            await db.query(`UPDATE public.pedidos p SET observaciones=$3 ||
+                jsonb_set(substring(p.observaciones FROM length($3::text)+1)::jsonb,'{carrito}',(
+                    SELECT COALESCE(jsonb_object_agg(q.key,LEAST(q.value::int,COALESCE(x.cantidad,q.value::int))),'{}')
+                    FROM jsonb_each_text(substring(p.observaciones FROM length($3::text)+1)::jsonb->'carrito') q
+                    LEFT JOIN jsonb_to_recordset($2) AS x(id int,cantidad int) ON x.id::text=q.key
+                ))::text
+                WHERE p.id_usuario=$1 AND p.id_estado_pedido=(SELECT id_estado_pedido FROM public.estados_pedido WHERE nombre='PENDIENTE')
+                AND left(p.observaciones,length($3::text))=$3
+                AND EXISTS (SELECT 1 FROM jsonb_to_recordset($2) AS e(id int,cantidad int)
+                    WHERE CASE WHEN left(p.observaciones,length($3::text))=$3
+                    THEN (substring(p.observaciones FROM length($3::text)+1)::jsonb->'carrito'->>e.id::text)::int>e.cantidad END)`,
+                [user,JSON.stringify(lines),orderMetadataPrefix]);
+        },
         verifySync: () => db.query('SELECT sincronizaciones FROM public.carrito WHERE false'),
         async receiptLedger(cart) {
             return (await one('SELECT sincronizaciones FROM public.carrito WHERE id_carrito=$1',[cart])).sincronizaciones;
