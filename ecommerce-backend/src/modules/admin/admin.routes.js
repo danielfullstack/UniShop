@@ -5,6 +5,7 @@ import { createUserRepository } from '../usuarios/usuario.repository.js';
 import { createUserService } from '../usuarios/usuario.service.js';
 import { adminImageRoutes } from '../imagenes/image.routes.js';
 import { registerInventoryRoutes } from '../inventario/inventory.controller.js';
+import { couponRoutes } from '../cupones/coupon.routes.js';
 import { cmsRoutes } from '../cms/cms.routes.js';
 import { createAdminController } from './admin.controller.js';
 import { createAdminRepository } from './admin.repository.js';
@@ -47,6 +48,7 @@ export function adminRoutes(database, verifyToken, images, cms) {
     router.get('/categorias', admin.listCategories);
     router.post('/categorias', admin.createCategory);
     router.patch('/categorias/:id', admin.updateCategory);
+    router.use('/cupones', couponRoutes(database));
     router.use('/cms', cmsRoutes(database, cms));
     router.use(adminImageRoutes(images));
     registerInventoryRoutes(router, database);

@@ -94,6 +94,7 @@ export function createOrderService(pool, commercialEnabled, options) {
                     }
                     return full(repository, previous);
                 }
+                if (input.cupon && !await repository.lockCoupon(input.cupon)) throw changed();
                 let quote;
                 try {
                     quote = await calculate(db,user,input);

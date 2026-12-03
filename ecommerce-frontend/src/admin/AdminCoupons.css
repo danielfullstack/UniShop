@@ -1,0 +1,13 @@
+.coupon-page { min-width:0; }
+.coupon-filters { display:flex; flex-wrap:wrap; align-items:end; gap:.65rem; margin-block:1rem; }
+.coupon-filters label { flex:1 1 9rem; min-width:0; display:grid; gap:.25rem; }
+.coupon-table { min-width:720px; }
+.coupon-table small { display:block; color:#475569; margin-top:.25rem; }
+.coupon-caption { color:#475569; font-size:.88rem; }
+.coupon-state { display:inline-block; border-radius:999px; padding:.22rem .55rem; color:#334155; background:#f1f5f9; font-size:.85rem; font-weight:650; }
+.coupon-state.is-activo { background:#dcfce7; color:#166534; }
+.coupon-state.is-programado { background:#dbeafe; color:#1e40af; }
+.coupon-state.is-vencido { background:#ffedd5; color:#9a3412; }
+.coupon-row-actions { display:flex; flex-wrap:wrap; gap:.35rem; }
+.coupon-pages { margin-top:.75rem; }
+.coupon-activation input[type="checkbox"] { width:1rem; min-height:auto; }

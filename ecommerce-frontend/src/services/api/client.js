@@ -33,7 +33,7 @@ export function createApiClient(baseUrl, fetcher = globalThis.fetch) {
 
     const send = async (refresh) => {
       signal?.throwIfAborted();
-      const headers = { Accept: responseType === "blob" ? "image/webp,image/png,image/jpeg" : "application/json" };
+      const headers = { Accept: responseType === "download" ? "*/*" : responseType === "blob" ? "image/webp,image/png,image/jpeg" : "application/json" };
       if (user) headers.Authorization = `Bearer ${await user.getIdToken(refresh)}`;
       if (ifMatch !== undefined) headers["If-Match"] = `"${ifMatch}"`;
       if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -58,7 +58,7 @@ export function createApiClient(baseUrl, fetcher = globalThis.fetch) {
         throw new ApiError(0, "API_UNAVAILABLE", "No se pudo conectar con UniShop. Inténtalo de nuevo.");
       }
 
-      if (response.ok && responseType === "blob") return response.blob();
+      if (response.ok && ["blob","download"].includes(responseType)) return response.blob();
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new ApiError(response.status, payload?.error?.code);
       if (!payload || !Object.hasOwn(payload, "data")) {

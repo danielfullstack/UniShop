@@ -11,6 +11,8 @@ import { StoreCatalogProvider } from "./store/StoreCatalogProvider.jsx";
 import { StoreEditorialProvider } from "./store/StoreEditorialProvider.jsx";
 import "./store/store.css";
 
+const AdminDashboard = lazy(() => import("./admin/AdminReports.jsx").then((m) => ({ default:m.AdminDashboard })));
+const AdminReports = lazy(() => import("./admin/AdminReports.jsx").then((m) => ({ default:m.AdminReports })));
 const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
 const LoginForm = lazy(() => import("./pages/LoginForm.jsx"));
 const UserProfile = lazy(() => import("./pages/UserProfile.jsx"));
@@ -20,6 +22,7 @@ const StoreDetail = lazy(() => import("./store/StoreDetail.jsx"));
 const AdminCms = lazy(() => import("./admin/AdminCms"));
 const AdminInventory = lazy(() => import("./admin/AdminInventory"));
 const AdminProducts = lazy(() => import("./admin/AdminProducts"));
+const AdminCoupons = lazy(() => import("./admin/AdminCoupons.jsx"));
 const AdminCategories = lazy(() => import("./admin/AdminCategories"));
 
 const PurchaseCart = lazy(() => import("./purchase/PurchasePages.jsx").then((m)=>({default:m.PurchaseCart})));
@@ -53,13 +56,16 @@ function App() {
             <Route path="/admin/login" element={<LoginForm audience="admin" />} />
             <Route path="/perfil" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
             <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>}>
-              <Route index element={<Navigate to="productos" replace />} />
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<AdminDashboard />} />
+              <Route path="informes" element={<AdminReports />} />
               <Route path="productos" element={<AdminProducts />} />
               <Route path="contenido-web/*" element={<AdminCms />} />
               <Route path="pedidos" element={<OrderList key="orders" admin />} />
               <Route path="pedidos/:id" element={<OrderDetail admin />} />
               <Route path="pagos" element={<OrderList key="payments" admin payments />} />
               <Route path="inventario" element={<AdminInventory />} />
+              <Route path="cupones" element={<AdminCoupons />} />
               <Route path="categorias" element={<AdminCategories />} />
               <Route path="*" element={<Navigate to="productos" replace />} />
             </Route>

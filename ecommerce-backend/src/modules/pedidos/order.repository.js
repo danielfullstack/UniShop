@@ -12,6 +12,7 @@ export function createOrderRepository(db) {
     const rows = async (sql, args) => (await db.query(sql, args)).rows;
     const one = async (sql, args) => (await rows(sql, args))[0];
     return {
+        lockCoupon: (code) => one('SELECT codigo FROM public.cupones WHERE codigo=$1 FOR SHARE',[code]),
         amounts: (subtotal, delivery, coupon) => one(`
             WITH base AS (SELECT $1::numeric subtotal, $2::numeric envio),
             datos AS (
@@ -23,7 +24,7 @@ export function createOrderRepository(db) {
                     CASE WHEN c.tipo_descuento='ENVIO_GRATIS' THEN 0 ELSE b.envio END AS costo_envio
                 FROM base b LEFT JOIN public.cupones c
                     ON c.codigo=$3 AND c.activo AND c.compra_minima<=b.subtotal
-                    AND c.fecha_inicio<=CURRENT_TIMESTAMP AND (c.fecha_fin IS NULL OR CURRENT_TIMESTAMP<c.fecha_fin)
+                    AND c.fecha_inicio<=statement_timestamp() AND (c.fecha_fin IS NULL OR statement_timestamp()<c.fecha_fin)
                     AND (c.tipo_descuento<>'ENVIO_GRATIS' OR b.envio>0)
             )
             SELECT subtotal::numeric(12,2),descuento::numeric(12,2),costo_envio::numeric(12,2),codigo,

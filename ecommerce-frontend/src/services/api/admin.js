@@ -55,6 +55,9 @@ export function createAdminApi(user, request = apiRequest) {
     changeState: (id, estado, version) => send(`/productos/${id}/estado`, {
       method: "PATCH", body: { estado, version },
     }),
+    coupons: (query,signal) => send("/cupones",{query,signal}),
+    saveCoupon: (id,body) => send(id ? `/cupones/${id}` : "/cupones",{method:id ? "PATCH" : "POST",body}),
+    setCouponState: (id,body) => send(`/cupones/${id}/estado`,{method:"PATCH",body}),
     categories: (signal) => send("/categorias", { signal }),
     saveCategory: (id, body) => send(id ? `/categorias/${id}` : "/categorias", {
       method: id ? "PATCH" : "POST", body,
@@ -88,6 +91,11 @@ const messages = {
   IMAGE_BUSY: "Hay otras imágenes procesándose. Reintenta en unos segundos.",
 
   ACTIVE_PRODUCT_FIELDS: "Desactiva el producto antes de cambiar su SKU o de vaciar su descripción.",
+  COUPON_INVALID: "Revisa el código, la compra mínima y los datos del cupón.",
+  COUPON_VALUE: "El porcentaje debe ser mayor que cero y hasta 100. El monto fijo debe ser positivo.",
+  COUPON_DATES: "El fin de vigencia debe ser posterior al inicio.",
+  COUPON_CODE_CONFLICT: "Ya existe un cupón con ese código.",
+  COUPON_CODE_IN_USE: "El código pertenece a pedidos existentes y debe conservarse.",
   SKU_CONFLICT: "Ya existe un producto con ese SKU.",
   CATEGORY_CONFLICT: "Ya existe una categoría con ese nombre.",
   CATEGORY_NOT_FOUND: "La categoría seleccionada ya no está disponible.",
