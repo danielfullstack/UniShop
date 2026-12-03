@@ -1,10 +1,11 @@
+import { can } from "./modules.js";
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { adminErrorMessage } from "../services/api/admin.js";
 import { useAdminQuery } from "./useAdminQuery.js";
 
 export default function AdminCategories() {
-  const { api, onAccessError } = useOutletContext();
+  const { api, onAccessError,grants } = useOutletContext();
   const query = useAdminQuery(api.categories, onAccessError);
   const [editor, setEditor] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -38,7 +39,7 @@ export default function AdminCategories() {
     <section className="manage-card">
       <div className="manage-title">
         <div><h1>Categorías</h1>{query.data && <p>{query.data.length} categorías</p>}</div>
-        <button type="button" className="manage-primary" disabled={saving} onClick={() => open({})}>Nueva categoría</button>
+        {can(grants,"categorias.gestionar") && <button type="button" className="manage-primary" disabled={saving} onClick={() => open({})}>Nueva categoría</button>}
       </div>
       {message && <p role="status" className="manage-success">{message}</p>}
       {error && <p role="alert" className="manage-error">{error}</p>}
@@ -64,7 +65,7 @@ export default function AdminCategories() {
           <thead><tr><th scope="col">Nombre</th><th scope="col">Descripción</th><th scope="col">Acción</th></tr></thead>
           <tbody>{query.data.map((category) => <tr key={category.id}>
             <th scope="row">{category.nombre}</th><td>{category.descripcion || "—"}</td>
-            <td><button type="button" disabled={saving} onClick={() => open(category)} aria-label={`Editar ${category.nombre}`}>Editar</button></td>
+            <td>{can(grants,"categorias.gestionar") && <button type="button" disabled={saving} onClick={() => open(category)} aria-label={`Editar ${category.nombre}`}>Editar</button>}</td>
           </tr>)}</tbody>
         </table>
         {query.data.length === 0 && <p>Aún no hay categorías.</p>}

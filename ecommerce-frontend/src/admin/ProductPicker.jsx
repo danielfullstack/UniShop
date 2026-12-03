@@ -1,3 +1,4 @@
+import { apiProductRepository } from "../repositories/ApiProductRepository.js";
 import { useCallback, useEffect, useState } from "react";
 import { formatPEN } from "../utils/formatPEN";
 import { adminErrorMessage } from "../services/api/admin.js";
@@ -27,7 +28,7 @@ function Thumbnail({ product, api }) {
     : <span className="manage-picker-placeholder"><StoreIcon name="box" size={20} /></span>;
 }
 
-export default function ProductPicker({ api, onAccessError, value, onChange, limit=100, disabled=false }) {
+export default function ProductPicker({ api, onAccessError, value, onChange, limit=100, disabled=false, excludeIds=[] }) {
   const [filters,setFilters]=useState({});
   const [page,setPage]=useState(1);
   const [labels,setLabels]=useState({});
@@ -35,10 +36,11 @@ export default function ProductPicker({ api, onAccessError, value, onChange, lim
     ...Object.fromEntries(Object.entries(filters).filter(([,v])=>v)),pagina:page,limite:8,
   }),signal),[api,filters,page]);
   const results=useAdminQuery(load,onAccessError);
-  const categories=useAdminQuery(api.categories,onAccessError);
+  const categories=useAdminQuery(apiProductRepository.categories,onAccessError);
   const ids=new Set(value.map(String));
   const meta=results.data?.meta;
-  const rows=results.data?.data ?? [];
+  const excluded=new Set(excludeIds.map(String));
+  const rows=(results.data?.data ?? []).filter((product)=>!excluded.has(String(product.id)));
   const toggle=(product)=>{
     setLabels((old)=>({...old,[product.id]:product.nombre}));
     onChange(toggleSelection(value,String(product.id),limit));

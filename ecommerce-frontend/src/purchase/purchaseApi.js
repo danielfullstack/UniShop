@@ -10,6 +10,7 @@ const adapt=(data)=>({...data,items:data.items.map(withPhoto)});
 export function createPurchaseApi(user, request=apiRequest) {
   const send=(path,options)=>request(path,{user,...options}).then(adapt);
   return {
+    checkoutOptions:(signal)=>request("/checkout",{user,signal}),
     cart:(signal)=>send("/carrito",{signal}),
     quote:(items,signal)=>items.length ? send("/carrito/cotizar",{user:null,method:"POST",body:{items},signal})
       : Promise.resolve({items:[],cantidad:0,subtotal:"0.00",ahorro:"0.00"}),
@@ -33,6 +34,7 @@ const messages={
   FAVORITES_LIMIT:"Puedes guardar hasta 200 favoritos.",
   SYNC_RECEIPTS_LIMIT:"No se pudo combinar el carrito. Conservamos tu selección de invitado.",
   SYNC_KEY_REUSED:"La combinación está en conflicto. Conservamos tu selección de invitado.",
+  CART_SYNC_UNCONFIRMED:"No pudimos verificar qué productos se guardaron. Conservamos tu carrito de invitado.",
 };
 
 export function purchaseError(error) {

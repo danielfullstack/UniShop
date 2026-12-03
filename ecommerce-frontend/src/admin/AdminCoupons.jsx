@@ -1,3 +1,4 @@
+import { can } from "./modules.js";
 import { useCallback, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { adminErrorMessage } from "../services/api/admin.js";
@@ -58,7 +59,8 @@ function CouponForm({ coupon,busy,onSave,onCancel }) {
 }
 
 export default function AdminCoupons() {
-  const {api,onAccessError}=useOutletContext();
+  const {api,onAccessError,grants}=useOutletContext();
+  const writable=can(grants,"cupones.gestionar");
   const [filters,setFilters]=useState({});
   const [page,setPage]=useState(1);
   const [editor,setEditor]=useState(null);
@@ -94,7 +96,7 @@ export default function AdminCoupons() {
   return <section className="manage-card coupon-page">
     <header className="manage-title">
       <div><h1>Cupones</h1><p>Gestiona descuentos y consulta su rendimiento en pedidos pagados.</p></div>
-      <button className="manage-primary" type="button" disabled={busy} onClick={()=>edit({})}>Nuevo cupón</button>
+      {writable && <button className="manage-primary" type="button" disabled={busy} onClick={()=>edit({})}>Nuevo cupón</button>}
     </header>
     {notice && <p role="status" className="manage-success">{notice}</p>}
     {error && <p role="alert" className="manage-error">{error}</p>}
@@ -142,12 +144,12 @@ export default function AdminCoupons() {
                 <small>{formatPEN(coupon.aprobado)} aprobado</small>
                 <small>{formatPEN(coupon.simulado)} simulado</small>
               </td>
-              <td><div className="coupon-row-actions">
+              <td>{writable && <div className="coupon-row-actions">
                 <button type="button" disabled={busy} aria-label={`Editar ${coupon.codigo}`} onClick={()=>edit(coupon)}>Editar</button>
                 <button type="button" disabled={busy} onClick={()=>{setConfirm(coupon);setEditor(null);}}
                   aria-label={`${coupon.activo ? "Desactivar" : "Activar"} ${coupon.codigo}`}>
                   {coupon.activo ? "Desactivar" : "Activar"}</button>
-              </div></td>
+              </div>}</td>
             </tr>)}</tbody>
           </table>
         </div>}

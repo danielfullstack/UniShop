@@ -1,5 +1,6 @@
+import { can } from "./modules.js";
 import { useCallback, useRef, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Link,useOutletContext,useSearchParams } from "react-router-dom";
 import { adminErrorMessage } from "../services/api/admin.js";
 import { useAdminQuery } from "./useAdminQuery.js";
 
@@ -25,7 +26,7 @@ function QueryState({ query, empty, children }) {
   return children;
 }
 
-function ProductInventory({ product, api, onAccessError, onChange }) {
+function ProductInventory({ product, api, onAccessError, onChange,writable }) {
   const [tipo, setType] = useState("ENTRADA");
   const [cantidad, setQuantity] = useState("");
   const [motivo, setReason] = useState("");
@@ -79,7 +80,7 @@ function ProductInventory({ product, api, onAccessError, onChange }) {
 
   return <section className="manage-editor" aria-label={`Inventario de ${product.producto}`}>
     <h2>{product.producto}</h2>
-    <form onSubmit={submit}>
+    {writable && <form onSubmit={submit}>
       <fieldset className="manage-fields" disabled={saving || blocked}>
         <label>Movimiento<select value={tipo} onChange={(event) => setType(event.target.value)}>
           {Object.entries(movementTypes).map(([type, label]) => <option value={type} key={type}>{label}</option>)}
@@ -96,7 +97,7 @@ function ProductInventory({ product, api, onAccessError, onChange }) {
       {error && <p className="manage-error" role="alert">{error}</p>}
       {blocked && <p>Revisa el historial. Vuelve a seleccionar el producto en la tabla para obtener su versión actual.</p>}
       {message && <p className="manage-success" role="status">{message}</p>}
-    </form>
+    </form>}
     <h3>Historial</h3>
     <QueryState query={history} empty="Todavía no hay movimientos.">
       <div className="manage-table-scroll inventory-table-scroll" role="region" aria-label="Historial de movimientos" tabIndex={0}>
@@ -113,7 +114,10 @@ function ProductInventory({ product, api, onAccessError, onChange }) {
 }
 
 export default function AdminInventory() {
-  const { api, onAccessError } = useOutletContext();
+  const { api, onAccessError,grants } = useOutletContext();
+  const [searchParams]=useSearchParams();
+  const target=searchParams.get("producto");
+  const productId=/^[1-9]\d{0,9}$/.test(target ?? "") && Number(target)<=2147483647 ? target : "";
   const [search, setSearch] = useState("");
   const [queryText, setQueryText] = useState("");
   const [filter, setFilter] = useState("");
@@ -122,10 +126,11 @@ export default function AdminInventory() {
   const [selection, setSelection] = useState(null);
   const load = useCallback((signal) => {
     const params = pageParams(page);
+    if (productId) params.set("producto",productId);
     if (queryText) params.set("q", queryText);
     if (filter) params.set("disponibilidad", filter);
     return api.inventory(params, signal);
-  }, [api, queryText, filter, page]);
+  }, [api, queryText, filter, page, productId]);
   const loadAlerts = useCallback((signal) => api.stockAlerts(pageParams(alertPage), signal), [api, alertPage]);
   const list = useAdminQuery(load, onAccessError);
   const summary = useAdminQuery(api.inventorySummary, onAccessError);
@@ -134,6 +139,7 @@ export default function AdminInventory() {
 
   return <section className="manage-card inventory-card">
     <h1>Inventario</h1>
+    {productId && <p>Producto #{productId} · <Link to="/admin/inventario">Ver todo el inventario</Link></p>}
     <QueryState query={summary}>
       {summary.data && <dl className="manage-fields inventory-summary">
         {Object.entries({ productos: "Productos", unidades: "Unidades", disponibles: "Disponibles",
@@ -168,7 +174,7 @@ export default function AdminInventory() {
     </QueryState>
     <Pagination page={page} meta={list.data?.meta} setPage={setPage} />
     {selection && <ProductInventory key={selection.revision} product={selection.product}
-      api={api} onAccessError={onAccessError} onChange={refresh} />}
+      api={api} onAccessError={onAccessError} onChange={refresh} writable={can(grants,"inventario.ajustar")} />}
     <h2>Alertas activas</h2>
     <QueryState query={alerts} empty="No hay alertas activas en esta página.">
       <div className="manage-table-scroll inventory-table-scroll" role="region" aria-label="Alertas de inventario" tabIndex={0}>

@@ -7,18 +7,19 @@ export function createInventoryRepository(db) {
     }
 
     return {
-        list({ q, disponibilidad, pagina, limite }) {
+        list({ q, disponibilidad, pagina, limite, producto }) {
             return one(`WITH filtered AS (
                 SELECT v.*, p.xmin::text AS version ${inventory}
                 WHERE ($1 = '' OR strpos(lower(v.producto), lower($1)) > 0
                     OR strpos(lower(v.sku), lower($1)) > 0 OR strpos(lower(v.categoria), lower($1)) > 0)
                 AND ($2::text IS NULL OR v.disponibilidad = $2)
+                AND ($5::int IS NULL OR p.id_producto=$5)
             ), page AS (
                 SELECT * FROM filtered ORDER BY producto, id_producto LIMIT $3 OFFSET $4
             )
             SELECT (SELECT count(*)::int FROM filtered) AS total,
                 COALESCE(jsonb_agg(page ORDER BY producto, id_producto), '[]') AS data FROM page`,
-            [q, disponibilidad ?? null, limite, (pagina - 1) * limite]);
+            [q, disponibilidad ?? null, limite, (pagina - 1) * limite, producto ?? null]);
         },
         summary() {
             return one(`SELECT count(*)::int AS productos,

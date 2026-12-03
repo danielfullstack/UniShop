@@ -7,11 +7,12 @@ const timestamp = () => new Intl.DateTimeFormat('es-PE',{
     dateStyle:'medium',timeStyle:'short',timeZone:'America/Lima',
 }).format(new Date());
 const headings = (report) => {
+    if (report.context) return [brand,report.titulo,`Generado ${timestamp()} (America/Lima)`,...report.context,legal];
     const f=report.filters;
     return [brand,report.titulo,`Generado ${timestamp()} (America/Lima)`,`Periodo ${f.desde} a ${f.hasta}`,
         `Categoría: ${f.categoria ?? 'Todas'} · Estado: ${f.estado ?? 'Todos'} · Método: ${f.metodo ?? 'Todos'}`,legal];
 };
-const totals = (report) => [
+const totals = (report) => report.summary ?? [
     ['Pagos aprobados PEN',report.totals.aprobado],['Aprobado simulado PEN',report.totals.simulado],
     ['Aprobado sin marca de simulación PEN',report.totals.real],['Pedidos creados',report.totals.pedidos],
     ...(report.columnTotal ? [[`Total del informe · ${report.columnTotal.label}${report.columnTotal.money ? ' PEN' : ''}`,report.columnTotal.value]] : []),

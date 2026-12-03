@@ -106,6 +106,10 @@ test('carrito y favoritos utilizan PostgreSQL descartable', async (t)=>{
         assert.equal(replies[0].cantidad,7);
         assert.equal(replies[0].subtotal,'2500.85');
         assert.deepEqual([a,b].map((id)=>replies[0].ajustes.find((r)=>r.id===id).motivo),['CANTIDAD_LIMITADA','AGOTADO']);
+        const outcomes=replies[0].confirmacionSincronizacion.items;
+        assert.deepEqual(outcomes.map(({id,resultado,cantidadSolicitada,cantidadAplicada})=>
+            [id,resultado,cantidadSolicitada,cantidadAplicada]),[[a,'AJUSTADO',4,2],[b,'EXCLUIDO',1,0],[d,'GUARDADO',2,2]]);
+        assert.deepEqual(replies[0].confirmacionSincronizacion.items,replies[1].confirmacionSincronizacion.items);
         assert.equal((await post('/carrito/sincronizar',{...batch,items:[{id:a,cantidad:1}]})).status,409);
         const other=await data(await post('/carrito/sincronizar',batch,{user:'two'}));
         assert.equal(other.cantidad,6);
@@ -116,11 +120,37 @@ test('carrito y favoritos utilizan PostgreSQL descartable', async (t)=>{
         const recovered=await data(await post('/carrito/sincronizar',lost));
         assert.equal(recovered.repetida,true);
         assert.equal(recovered.items.find((line)=>line.id===d).cantidad,3);
+        assert.deepEqual(recovered.confirmacionSincronizacion.items,[{
+            id:d,resultado:'GUARDADO',cantidadSolicitada:1,cantidadAplicada:1,cantidadFinal:3,motivo:null,
+        }]);
         const latest=await data(await call('/carrito'));
         await data(await call('/carrito',{method:'DELETE',version:latest.version}));
         const retry=await data(await post('/carrito/sincronizar',batch));
         assert.equal(retry.repetida,true);
         assert.equal(retry.cantidad,0);
+        assert.deepEqual(retry.confirmacionSincronizacion.items,outcomes);
+
+        const lock=await owner.connect();
+        await lock.query('BEGIN');
+        await lock.query('UPDATE public.productos SET stock=0 WHERE id_producto=$1',[d]);
+        const raceBatch={clave:randomUUID(),items:[{id:d,cantidad:1}]};
+        let settled=false;
+        const inFlight=post('/carrito/sincronizar',raceBatch).then((response)=>{settled=true;return response;});
+        let waitingForProductLock=false;
+        for(let attempt=0;attempt<80&&!settled;attempt++) {
+            const {rows}=await owner.query(`SELECT count(*)::int AS count FROM pg_stat_activity
+                WHERE datname=current_database() AND wait_event_type='Lock' AND pid<>pg_backend_pid()`);
+            if(rows[0].count>0){waitingForProductLock=true;break;}
+            await new Promise((resolve)=>setTimeout(resolve,10));
+        }
+        await lock.query('COMMIT');
+        lock.release();
+        assert.equal(waitingForProductLock,true,'la sincronización debe esperar la validación concurrente del producto');
+        const raced=await data(await inFlight);
+        assert.deepEqual(raced.confirmacionSincronizacion.items,[{
+            id:d,resultado:'EXCLUIDO',cantidadSolicitada:1,cantidadAplicada:0,cantidadFinal:0,motivo:'AGOTADO',
+        }]);
+
         await owner.query(`UPDATE public.carrito SET sincronizaciones=sincronizaciones ||
             (SELECT jsonb_object_agg(gen_random_uuid()::text, jsonb_build_object('fingerprint','sintético','ajustes','[]'::jsonb))
              FROM generate_series(1,510))
@@ -131,5 +161,16 @@ test('carrito y favoritos utilizan PostgreSQL descartable', async (t)=>{
         const saved=await data(await post('/carrito/sincronizar',batch));
         assert.equal(saved.repetida,true);
         assert.equal(saved.cantidad,0);
+        assert.deepEqual(saved.confirmacionSincronizacion.items,outcomes);
+        assert.deepEqual(saved.confirmacionSincronizacion.items,outcomes);
+
+        // Un recibo previo a la respuesta detallada también demuestra el resultado original.
+        await owner.query(`UPDATE public.carrito SET sincronizaciones=jsonb_set(sincronizaciones,ARRAY[$1::text],
+            (sincronizaciones->$1)-'resultados')
+            WHERE id_usuario=(SELECT id_usuario FROM public.usuarios WHERE firebase_uid='purchase-one')`,[batch.clave]);
+        const legacy=await data(await post('/carrito/sincronizar',batch));
+        assert.equal(legacy.repetida,true);
+        assert.deepEqual(legacy.confirmacionSincronizacion.items.map(({id,resultado,cantidadAplicada})=>
+            [id,resultado,cantidadAplicada]),[[a,'AJUSTADO',2],[b,'EXCLUIDO',0],[d,'GUARDADO',2]]);
     });
 });

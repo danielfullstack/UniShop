@@ -22,7 +22,7 @@ export function createImageService({
         ...toGallery(rows, id, storage?.bucket, galleryRevision(rows)),
         almacenamientoHabilitado: Boolean(storage), limite: limit,
     });
-    const transaction = (work) => withTransaction(database, (client) => work(makeRepository(client)));
+    const transaction = (work) => withTransaction(database, (client) => work(makeRepository(client),client));
 
     function requireStorage() {
         if (!storage) throw new HttpError(503, 'IMAGE_STORAGE_DISABLED', 'El almacenamiento de imágenes aún no está habilitado.');
@@ -127,7 +127,7 @@ export function createImageService({
 
             try {
                 return await transaction(async (repository) => {
-                    await product(repository, id, true);
+                    await product(repository,id,true);
                     const rows = await repository.list(id);
                     const links = rows.map((row) => ({ row, ref: managed(id, row.url) })).filter(({ ref }) => ref);
                     const match = links.find(({ ref }) => ref.key === key);

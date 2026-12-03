@@ -1,3 +1,4 @@
+import { HomeRecommendations } from "../recommendations/StoreRecommendations.jsx";
 import { useState } from "react";
 import { apiAssetUrl, apiRequest } from "../services/api/client.js";
 import { Link } from "react-router-dom";
@@ -75,6 +76,8 @@ export default function Home() {
 
   if (commercial) return <div className="store-shell store-home">
     <StoreCmsSections layout={layout} carousel={carousel} secondary={secondary} middle={middle} />
+    <HomeRecommendations exclude={layout.secciones.flatMap((section)=>section.items.map((item)=>item.productoId).filter(Boolean))}
+      fallback={!layout.secciones.some((section)=>section.tipo==="DESTACADOS" && section.items.length)} />
   </div>;
 
   return <div className="store-shell store-home">
@@ -119,6 +122,8 @@ export default function Home() {
         {productList.length > 0 && <ProductRow products={highlights} />}
       </StoreState>
     </section>
+
+    <HomeRecommendations exclude={[...highlights,...offerList].map(({id})=>id)} />
 
     <section className="store-benefits" aria-label="Servicios de UniShop">
       {benefits.map(([icon, label, target]) => <Link to={target} key={label}><StoreIcon name={icon} />{label}</Link>)}

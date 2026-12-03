@@ -4,7 +4,7 @@ import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import Home from "./pages/Home";
 import ProtectedRoute from "./components/ProtectedRoute";
-import AdminRoute from "./components/AdminRoute";
+import AdminRoute, { AdminLanding } from "./components/AdminRoute";
 import { PurchaseNotice } from "./purchase/PurchaseActions.jsx";
 
 import { StoreCatalogProvider } from "./store/StoreCatalogProvider.jsx";
@@ -16,12 +16,18 @@ const AdminReports = lazy(() => import("./admin/AdminReports.jsx").then((m) => (
 const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
 const LoginForm = lazy(() => import("./pages/LoginForm.jsx"));
 const UserProfile = lazy(() => import("./pages/UserProfile.jsx"));
+const UserProfileData = lazy(() => import("./pages/UserProfileData.jsx"));
+const CustomerNotifications = lazy(() => import("./pages/CustomerNotifications.jsx"));
 const PasswordReset = lazy(() => import("./pages/PasswordReset.jsx"));
 const StoreCatalog = lazy(() => import("./store/StoreCatalog.jsx"));
 const StoreDetail = lazy(() => import("./store/StoreDetail.jsx"));
 const AdminCms = lazy(() => import("./admin/AdminCms"));
 const AdminInventory = lazy(() => import("./admin/AdminInventory"));
 const AdminProducts = lazy(() => import("./admin/AdminProducts"));
+const AdminNotifications = lazy(() => import("./admin/AdminNotifications.jsx"));
+const AdminRoles = lazy(() => import("./admin/AdminRoles.jsx"));
+const AdminCustomers = lazy(() => import("./admin/AdminCustomers.jsx").then((m)=>({default:m.AdminCustomers})));
+const AdminCustomerDetail = lazy(() => import("./admin/AdminCustomers.jsx").then((m)=>({default:m.AdminCustomerDetail})));
 const AdminCoupons = lazy(() => import("./admin/AdminCoupons.jsx"));
 const AdminCategories = lazy(() => import("./admin/AdminCategories"));
 
@@ -55,8 +61,10 @@ function App() {
             <Route path="/recuperar-contrasena" element={<PasswordReset />} />
             <Route path="/admin/login" element={<LoginForm audience="admin" />} />
             <Route path="/perfil" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
+            <Route path="/perfil/datos" element={<ProtectedRoute><UserProfileData /></ProtectedRoute>} />
+            <Route path="/notificaciones" element={<ProtectedRoute><CustomerNotifications /></ProtectedRoute>} />
             <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>}>
-              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route index element={<AdminLanding />} />
               <Route path="dashboard" element={<AdminDashboard />} />
               <Route path="informes" element={<AdminReports />} />
               <Route path="productos" element={<AdminProducts />} />
@@ -65,6 +73,10 @@ function App() {
               <Route path="pedidos/:id" element={<OrderDetail admin />} />
               <Route path="pagos" element={<OrderList key="payments" admin payments />} />
               <Route path="inventario" element={<AdminInventory />} />
+              <Route path="notificaciones" element={<AdminNotifications />} />
+              <Route path="roles-permisos" element={<AdminRoles />} />
+              <Route path="clientes" element={<AdminCustomers />} />
+              <Route path="clientes/:id" element={<AdminCustomerDetail />} />
               <Route path="cupones" element={<AdminCoupons />} />
               <Route path="categorias" element={<AdminCategories />} />
               <Route path="*" element={<Navigate to="productos" replace />} />

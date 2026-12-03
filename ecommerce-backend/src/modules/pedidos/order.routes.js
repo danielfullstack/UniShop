@@ -30,6 +30,10 @@ const list = (paymentList) => z.strictObject({
     metodo: z.enum(methods).optional(),
     pagina: z.string().regex(/^[1-9]\d{0,3}$/).default('1').transform(Number),
 }).refine((filter) => !filter.desde || !filter.hasta || filter.desde <= filter.hasta);
+const notificationList=z.strictObject({
+    leida:z.enum(['true','false']).optional(),
+    pagina:z.string().regex(/^[1-9]\d{0,3}$/).default('1').transform(Number),
+});
 
 function parse(schema, input) {
     const parsed = schema.safeParse(input);
@@ -40,10 +44,10 @@ function parse(schema, input) {
 export function orderRoutes(database, verifyToken, commercialEnabled, options) {
     const router = Router();
     const service = createOrderService(database, commercialEnabled, options);
-    const protectedPaths = ['/checkout','/pedidos','/admin/pedidos','/admin/pagos'];
+    const protectedPaths = ['/checkout','/pedidos','/notificaciones','/admin/pedidos','/admin/pagos'];
     router.use(protectedPaths, (_req,res,next) => { res.set('Cache-Control','no-store'); next(); },
         authenticate(verifyToken), resolveActiveUser(createUserService(createUserRepository(database))));
-    router.use(['/admin/pedidos','/admin/pagos'], requireRole('ADMINISTRADOR'));
+    router.use(['/admin/pedidos','/admin/pagos'],requireRole('ADMINISTRADOR'));
     const user = (req) => req.authUser.id_usuario;
     const param = (req) => parse(id,req.params.id);
     const reply = (res,data) => res.json({ data });
@@ -56,6 +60,8 @@ export function orderRoutes(database, verifyToken, commercialEnabled, options) {
     router.get('/pedidos/:id', async (req,res) => reply(res,await service.detail(user(req),param(req),false)));
     router.post('/pedidos/:id/pagos', async (req,res) => reply(res,await service.pay(user(req),param(req),parse(payment,req.body))));
     router.post('/pedidos/:id/cancelar', async (req,res) => reply(res,await service.change(user(req),param(req),'CANCELADO',false)));
+    router.get('/notificaciones',async (req,res)=>reply(res,
+        await service.customerNotifications(user(req),parse(notificationList,req.query))));
     router.get('/admin/pedidos', async (req,res) => reply(res,await service.list(null,parse(list(false),req.query),false)));
     router.get('/admin/pagos', async (req,res) => reply(res,await service.list(null,parse(list(true),req.query),true)));
     router.get('/admin/pedidos/:id', async (req,res) => reply(res,await service.detail(user(req),param(req),true)));

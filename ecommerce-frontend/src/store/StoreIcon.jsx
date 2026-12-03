@@ -1,4 +1,7 @@
 const paths = {
+  bell: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Zm-8 12a2 2 0 0 0 4 0",
+  shield: "M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Zm-3-10 2 2 4-4",
+
   wallet: "M3 6h17a1 1 0 0 1 1 1v12H4a1 1 0 0 1-1-1V6Zm0 1V5l15-3v4m3 4h-6v5h6m-3-2.5h.01",
   document: "M5 2h10l4 4v16H5zM15 2v5h4M8 12h8m-8 4h8",
   refresh: "M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m-5 0h5v5",
@@ -22,6 +25,9 @@ const paths = {
   tag: "M3 12 12 3h8l1 8-10 10zM17 7h.01",
   star: "m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z",
   box: "M3 6l9-4 9 4v12l-9 4-9-4zM3 6l9 5 9-5m-9 5v11",
+  truck: "M3 5h11v12H3zM14 9h4l3 4v4h-7m-8 0h2m8 0h2m-10 0a2 2 0 1 0 4 0m6 0a2 2 0 1 0 4 0",
+  store: "M3 10h18M5 10v11h14V10M3 10l2-7h14l2 7M9 21v-7h6v7M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0",
+  logout: "M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7",
 };
 
 export default function StoreIcon({ name, size = 24 }) {

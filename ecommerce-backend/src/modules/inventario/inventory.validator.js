@@ -7,6 +7,7 @@ export const pagination = z.strictObject({
     limite: queryNumber(100).prefault('20'),
 });
 export const filters = pagination.extend({
+    producto: queryNumber(maxStock).optional(),
     q: z.string().trim().max(150).refine((value) => !value.includes('\0')).default(''),
     disponibilidad: z.enum(['AGOTADO', 'STOCK_BAJO', 'DISPONIBLE']).optional(),
 });

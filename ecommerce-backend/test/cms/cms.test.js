@@ -81,7 +81,7 @@ test('CMS privado en PostgreSQL descartable y Storage simulado', async (t) => {
         assert.equal(row.firebase_uid,admin);
         assert.equal((await req('/recursos/1/reconciliacion',{method:'POST',body:{generacion:'1',hash:'fake'}})).status,400);
         assert.equal((await req('/recursos',{method:'POST',key:randomUUID(),body:{bucket:'other',objeto:'arbitrario'}})).status,415);
-        await assert.rejects(database.query('SET ROLE cms_web_executor'),{code:'42501'});
+        await assert.rejects(database.query('SET ROLE unishop_dev_cms_web_exec'),{code:'42501'});
         await assert.rejects(database.query('UPDATE cms.cms_eventos SET fecha=fecha'),{code:'42501'});
         await assert.rejects(database.query('SELECT cms.publicar(1,1,1,1,gen_random_uuid())'),{code:'42501'});
         const actorId = (await owner.query('SELECT id_usuario FROM public.usuarios WHERE firebase_uid=$1',[admin])).rows[0].id_usuario;

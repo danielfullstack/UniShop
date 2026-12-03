@@ -41,8 +41,16 @@ export function createOrderRepository(db) {
                 RETURNING id_pedido`, [code,user,input.entrega,input.nombre,input.correo,input.telefono,
                 input.direccion ?? null,input.referencia ?? null,money.subtotal,money.descuento,money.costo_envio,money.codigo,metadata])).id_pedido;
         },
-        details: (id) => rows(`SELECT id_producto AS id,cantidad,nombre_producto AS nombre,sku_producto AS sku,
-            precio_unitario AS precio,subtotal FROM public.pedido_detalle WHERE id_pedido=$1 ORDER BY id_producto`, [id]),
+        details: (id) => rows(`SELECT d.id_producto AS id,d.cantidad,d.nombre_producto AS nombre,d.sku_producto AS sku,
+            d.precio_unitario AS precio,d.subtotal,
+            CASE WHEN e.nombre='ACTIVO' AND i.id_imagen IS NOT NULL
+                THEN '/productos/'||d.id_producto||'/imagenes/'||i.id_imagen||'/archivo' END AS imagen
+            FROM public.pedido_detalle d
+            LEFT JOIN public.productos p ON p.id_producto=d.id_producto
+            LEFT JOIN public.estados_producto e USING(id_estado_producto)
+            LEFT JOIN LATERAL (SELECT id_imagen FROM public.imagenes_producto
+                WHERE id_producto=d.id_producto ORDER BY orden LIMIT 1) i ON TRUE
+            WHERE d.id_pedido=$1 ORDER BY d.id_producto`, [id]),
         saveDetails: (id, lines) => db.query(`INSERT INTO public.pedido_detalle
             (id_pedido,id_producto,cantidad,nombre_producto,sku_producto,precio_unitario)
             SELECT $1,x.id,x.cantidad,x.nombre,x.sku,x.precio
@@ -53,7 +61,17 @@ export function createOrderRepository(db) {
             JOIN public.estados_pedido b ON b.id_estado_pedido=h.id_estado_nuevo
             WHERE h.id_pedido=$1 ORDER BY h.id_historial`, [id]),
         notifications: (id, user) => rows(`SELECT titulo,mensaje,leida,fecha_creacion FROM public.notificaciones
-            WHERE id_pedido=$1 AND id_usuario=$2 ORDER BY id_notificacion`, [id,user]),
+            WHERE id_pedido=$1 AND id_usuario=$2 AND titulo<>'Lectura de alerta administrativa' ORDER BY id_notificacion`, [id,user]),
+        customerNotifications: (user, read, page) => rows(`SELECT n.id_notificacion AS id,t.nombre AS tipo,
+            n.titulo,n.mensaje,n.leida,n.fecha_creacion,n.id_pedido
+            FROM public.notificaciones n
+            JOIN public.pedidos p ON p.id_pedido=n.id_pedido AND p.id_usuario=n.id_usuario
+            JOIN public.tipos_notificacion t USING(id_tipo_notificacion)
+            WHERE n.id_usuario=$1 AND n.id_pedido IS NOT NULL
+                AND n.titulo<>'Lectura de alerta administrativa'
+                AND ($2::boolean IS NULL OR n.leida=$2)
+            ORDER BY n.fecha_creacion DESC,n.id_notificacion DESC LIMIT 21 OFFSET $3`,
+        [user,read,(page-1)*20]),
         addHistory: (id, from, to, actor, note) => db.query(`INSERT INTO public.historial_estados_pedido
             (id_pedido,id_estado_anterior,id_estado_nuevo,id_usuario_responsable,observacion)
             VALUES($1,(SELECT id_estado_pedido FROM public.estados_pedido WHERE nombre=$2),
@@ -87,15 +105,33 @@ export function createOrderRepository(db) {
                 ? `${payments} JOIN public.pedidos p ON p.id_pedido=pg.id_pedido`
                 : orders;
             const query = paymentList
-                ? `SELECT ${paymentColumns},p.codigo`
-                : `SELECT p.id_pedido AS id,p.codigo,e.nombre AS estado,t.nombre AS entrega,
-                    p.total,p.fecha_pedido,p.nombre_envio,(p.observaciones LIKE 'CHECKOUT_SIM_V1:%') AS simulado`;
+                ? `SELECT ${paymentColumns},p.codigo,p.nombre_envio AS cliente,p.fecha_pedido,
+                    (p.observaciones LIKE 'CHECKOUT_SIM_V1:%') AS simulado`
+                : `SELECT p.id_pedido AS id,p.id_pedido,p.codigo,e.nombre AS estado,t.nombre AS entrega,
+                    p.total,p.fecha_pedido,p.nombre_envio AS cliente,(p.observaciones LIKE 'CHECKOUT_SIM_V1:%') AS simulado,
+                    latest.metodo,latest.estado AS estado_pago,preview.producto`;
             const state = paymentList ? 'ep.nombre' : 'e.nombre';
             const date = paymentList ? 'pg.fecha_pago' : 'p.fecha_pedido';
             const method = paymentList ? 'mp.nombre=$6' : `EXISTS (SELECT 1 FROM ${payments} WHERE pg.id_pedido=p.id_pedido AND mp.nombre=$6)`;
             return rows(`${query} FROM ${source}
+                ${paymentList ? '' : `LEFT JOIN LATERAL (
+                    SELECT mp.nombre AS metodo,ep.nombre AS estado FROM ${payments}
+                    WHERE pg.id_pedido=p.id_pedido ORDER BY pg.id_pago DESC LIMIT 1
+                ) latest ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT jsonb_build_object('id',d.id_producto,'nombre',d.nombre_producto,
+                        'imagen',CASE WHEN e.nombre='ACTIVO' AND i.id_imagen IS NOT NULL
+                            THEN '/productos/'||d.id_producto||'/imagenes/'||i.id_imagen||'/archivo' END) AS producto
+                    FROM public.pedido_detalle d
+                    LEFT JOIN public.productos pr ON pr.id_producto=d.id_producto
+                    LEFT JOIN public.estados_producto e USING(id_estado_producto)
+                    LEFT JOIN LATERAL (SELECT id_imagen FROM public.imagenes_producto
+                        WHERE id_producto=d.id_producto ORDER BY orden LIMIT 1) i ON TRUE
+                    WHERE d.id_pedido=p.id_pedido ORDER BY d.id_producto LIMIT 1
+                ) preview ON TRUE`}
                 WHERE ($1::int IS NULL OR p.id_usuario=$1) AND ($2::text IS NULL OR ${state}=$2)
-                AND ($3::text IS NULL OR strpos(lower(p.codigo || ' ' || p.nombre_envio),lower($3))>0)
+                AND ($3::text IS NULL OR strpos(lower(p.codigo || ' ' || p.nombre_envio || ' compra n.° ' ||
+                    lpad(p.id_pedido::text,6,'0')),lower($3))>0)
                 AND ($4::date IS NULL OR ${date}>=($4::date::timestamp AT TIME ZONE 'America/Lima'))
                 AND ($5::date IS NULL OR ${date}<(($5::date+1)::timestamp AT TIME ZONE 'America/Lima'))
                 AND ($6::text IS NULL OR ${method})

@@ -55,6 +55,8 @@ export function createPurchaseRepository(db, commercialEnabled) {
                 FROM public.carrito c LEFT JOIN public.carrito_detalle d USING(id_carrito)
                 WHERE c.id_usuario=$1 GROUP BY c.id_carrito,c.xmin::text`,[user]) ?? { version:'0',items:[] };
         },
+        lockProducts: (ids) => db.query(`SELECT id_producto FROM public.productos
+            WHERE id_producto=ANY($1::int[]) ORDER BY id_producto FOR SHARE`,[ids]),
         async putItems(cart, lines) {
             if (!lines.length) return;
             await db.query(`INSERT INTO public.carrito_detalle(id_carrito,id_producto,cantidad)

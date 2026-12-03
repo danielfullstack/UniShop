@@ -1,6 +1,6 @@
 import { apiAssetUrl, apiRequest } from "../services/api/client.js";
 
-function withAssetUrls(product) {
+export function withAssetUrls(product) {
   const resolve = (url) => /^\/productos\/\d+\/imagenes\/\d+\/archivo$/.test(url) ? apiAssetUrl(url) : url;
   return {
     ...product,

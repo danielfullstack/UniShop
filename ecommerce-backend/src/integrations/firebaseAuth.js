@@ -41,6 +41,6 @@ export function createFirebaseTokenVerifier({ projectId, emulatorHost }) {
             if (code) throw new HttpError(401, code, 'Token de autenticación no válido.');
             throw new HttpError(503, 'AUTH_UNAVAILABLE', 'Autenticación temporalmente no disponible.');
         }
-        return { uid: claims.uid, email: claims.email, emailVerified: claims.email_verified, name: claims.name };
+        return { authTime: claims.auth_time, uid: claims.uid, email: claims.email, emailVerified: claims.email_verified, name: claims.name };
     };
 }

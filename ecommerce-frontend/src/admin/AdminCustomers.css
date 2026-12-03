@@ -1,0 +1,12 @@
+.customer-page { min-width:0; }
+.customer-filters { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
+.customer-indicators, .customer-profile { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.65rem; }
+.customer-indicators>div, .customer-profile>div { padding:.7rem; border:1px solid #deE7f4; border-radius:10px; min-width:0; overflow-wrap:anywhere; }
+.customer-indicators dt, .customer-profile dt, .customer-note { color:#475569; font-size:.88rem; }
+.customer-indicators dd, .customer-profile dd { margin:.25rem 0 0; }
+.customer-indicators dd { color:#154992; font-size:1.25rem; font-weight:700; }
+.customer-badge { display:inline-block; padding:.2rem .55rem; border-radius:1rem; background:#eef2f7; color:#334155; font-size:.84rem; font-weight:650; }
+.customer-badge[data-active="true"] { background:#dcfce7; color:#166534; }
+.customer-table { min-width:38rem; }
+.customer-table small { display:block; margin-top:.2rem; color:#475569; }
+.customer-downloads, .customer-paging { margin-block:.75rem; }

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { buildSpecs, categorySpecs, specDescription, specRows, specUnits } from "./productSpecs.js";
 
 const tabs = [
-  ["general","Información general"],["precios","Precios"],["imagenes","Imágenes"],
+  ["general","Información general"],["precios","Precios"],["imagenes","Imágenes"],["relaciones","Productos relacionados"],
   ["caracteristicas","Características"],["especificaciones","Especificaciones técnicas"],
   ["inventario","Inventario"],["publicacion","Publicación"],
 ];
@@ -52,7 +52,7 @@ function SpecFields({ rows, setRows, suggested, sequence }) {
   </>;
 }
 
-export default function ProductForm({ product,categories,saving,onSave,onClose,images,publication }) {
+export default function ProductForm({ product,categories,saving,onSave,onClose,images,publication,relations,rights }) {
   const id=useId();
   const [tab,setTab]=useState("general");
   const [imagesVisited,setImagesVisited]=useState(false);
@@ -81,21 +81,28 @@ export default function ProductForm({ product,categories,saving,onSave,onClose,i
     catch(error){activate("especificaciones",true);setValidation(error.message);return;}
     try {
       const input=productPayload(new FormData(form),specs);
+      if (!rights.stock) delete input.stockMinimo;
+      if (product && !rights.prices) { delete input.precio; delete input.precioAnterior; }
+      if (product && !rights.fields) for (const field of ["nombre","sku","marca","categoriaId","descripcion","caracteristicas","especificacionesTecnicas"]) delete input[field];
       setValidation("");
+      if (!writable) return;
       onSave(product?.id,product ? {...input,version:product.version} : input);
     } catch(error){activate("general",true);setValidation(error.message);}
   };
   const panel=(name,children)=><div role="tabpanel" id={id+"-"+name} aria-labelledby={id+"-tab-"+name}
     data-product-section={name} hidden={tab!==name}>{children}</div>;
 
+  const visibleTabs=tabs.filter(([name])=>name!=="relaciones" || Boolean(relations));
+  const writable=!product || rights.fields || rights.prices || rights.stock;
+
   return <div className="manage-form">
     <h2>{product ? `Editar ${product.nombre}` : "Nuevo producto"}</h2>
     <div role="tablist" aria-label="Edición del producto" className="manage-product-tabs" onKeyDown={(event)=>{
-      const index=tabs.findIndex(([name])=>name===tab);
-      const next={ArrowRight:(index+1)%tabs.length,ArrowLeft:(index+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[event.key];
-      if (next!==undefined){event.preventDefault();activate(tabs[next][0],true);}
+      const index=visibleTabs.findIndex(([name])=>name===tab);
+      const next={ArrowRight:(index+1)%visibleTabs.length,ArrowLeft:(index+visibleTabs.length-1)%visibleTabs.length,Home:0,End:visibleTabs.length-1}[event.key];
+      if (next!==undefined){event.preventDefault();activate(visibleTabs[next][0],true);}
     }}>
-      {tabs.map(([name,label])=><button key={name} type="button" role="tab" id={id+"-tab-"+name} aria-controls={id+"-"+name}
+      {visibleTabs.map(([name,label])=><button key={name} type="button" role="tab" id={id+"-tab-"+name} aria-controls={id+"-"+name}
         aria-selected={tab===name} tabIndex={tab===name?0:-1} ref={(node)=>{tabButtons.current[name]=node;}}
         onClick={()=>activate(name)}>{label}</button>)}
     </div>
@@ -111,25 +118,26 @@ export default function ProductForm({ product,categories,saving,onSave,onClose,i
           <label className="manage-wide">Descripción<textarea name="descripcion" maxLength={6000} defaultValue={product?.descripcion ?? ""} /></label>
         </div>)}
         {panel("precios",<div className="manage-fields">
-          <label>Precio (PEN)<input name="precio" type="number" required min="0.01" max="99999999.99" step="0.01" defaultValue={product?.precio} /></label>
-          <label>Precio anterior (PEN)<input name="precioAnterior" type="number" min="0.01" max="99999999.99" step="0.01" defaultValue={product?.precioAnterior ?? ""} /></label>
+          <label>Precio (PEN)<input name="precio" readOnly={!rights.prices} type="number" required min="0.01" max="99999999.99" step="0.01" defaultValue={product?.precio} /></label>
+          <label>Precio anterior (PEN)<input name="precioAnterior" readOnly={!rights.prices} type="number" min="0.01" max="99999999.99" step="0.01" defaultValue={product?.precioAnterior ?? ""} /></label>
         </div>)}
         {panel("caracteristicas",<div className="manage-fields"><label className="manage-wide">Características<textarea name="caracteristicas" maxLength={6000} defaultValue={product?.caracteristicas ?? ""} /></label></div>)}
         {panel("especificaciones",<SpecFields rows={rows} setRows={setRows} suggested={categorySpecs(categories.find((item)=>String(item.id)===category)?.nombre)} sequence={sequence} />)}
         {panel("inventario",<div className="manage-fields">
-          <label>Stock mínimo<input name="stockMinimo" type="number" required min={1} max={2147483647} step={1} defaultValue={product?.stockMinimo ?? 5} /></label>
+          <label>Stock mínimo<input name="stockMinimo" readOnly={!rights.stock} type="number" required min={1} max={2147483647} step={1} defaultValue={product?.stockMinimo ?? 5} /></label>
           <label>Stock disponible<input readOnly value={product?.stock ?? 0} /></label>
           {product && <Link to="/admin/inventario">Registrar movimiento desde Inventario</Link>}
         </div>)}
       </fieldset>
       {validation && <p role="alert" className="manage-error">{validation}</p>}
-      <div className="manage-actions" hidden={["imagenes","publicacion"].includes(tab)}>
-        <button className="manage-primary" type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar producto"}</button>
+      <div className="manage-actions" hidden={["imagenes","publicacion","relaciones"].includes(tab)}>
+        {writable && <button className="manage-primary" type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar producto"}</button>}
         <button type="button" onClick={onClose} disabled={saving}>Cancelar</button>
       </div>
     </form>
     {panel("imagenes",imagesVisited && (images || <p>Guarda el producto para gestionar sus imágenes.</p>))}
+    {panel("relaciones",tab==="relaciones" && (relations || <p>Guarda el producto para gestionar sus relaciones.</p>))}
     {panel("publicacion",publication || <p>Guarda el producto antes de publicarlo.</p>)}
-    {["imagenes","publicacion"].includes(tab) && <button type="button" onClick={onClose} disabled={saving}>Cerrar ficha</button>}
+    {["imagenes","publicacion","relaciones"].includes(tab) && <button type="button" onClick={onClose} disabled={saving}>Cerrar ficha</button>}
   </div>;
 }

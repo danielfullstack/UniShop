@@ -1,9 +1,12 @@
+import { CartRecommendations } from "../recommendations/StoreRecommendations.jsx";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ProductPhoto, ProductPrice } from "../store/StoreProductCard.jsx";
 import StoreBreadcrumb from "../store/StoreBreadcrumb.jsx";
 import { formatPEN } from "../utils/formatPEN.js";
 import { usePurchase } from "./purchaseContext.js";
+import { formatCartQuantity } from "./formatCartQuantity.js";
+import { cartCheckoutAction } from "./cartCheckoutAction.js";
 
 const reasons={
   NO_PUBLICADO:"Producto no publicado o retirado",
@@ -61,10 +64,11 @@ function DraftSync({ purchase }) {
 
 export function PurchaseCart() {
   const purchase=usePurchase();
-  const {cart,cartLoading,errors,busy,refresh,authenticated,sessionLoading,adjustments}=purchase;
+  const {cart,cartLoading,errors,busy,refresh,authenticated,sessionLoading,adjustments,checkoutState,retryCheckout}=purchase;
+  const checkout=cartCheckoutAction(authenticated,checkoutState);
   return <div className="store-shell store-listing purchase-page">
     <StoreBreadcrumb items={[{name:"Inicio",to:"/"},{name:"Carrito"}]} />
-    <header className="purchase-heading"><div><h1>Carrito de compras</h1><p>{cart.cantidad} unidades disponibles</p></div>
+    <header className="purchase-heading"><div><h1>Carrito de compras</h1><p>{formatCartQuantity(cart.cantidad)} en el carrito</p></div>
       {cart.items.length>0 && <button type="button" className="purchase-secondary" disabled={busy}
         onClick={()=>{if(window.confirm("¿Vaciar el carrito?"))purchase.clear();}}>Vaciar carrito</button>}</header>
     <DraftSync purchase={purchase} />
@@ -85,13 +89,17 @@ export function PurchaseCart() {
           <h2>Resumen de compra</h2>
           <dl><div><dt>Subtotal</dt><dd>{formatPEN(cart.subtotal)}</dd></div>
             <div><dt>Ahorro</dt><dd>{formatPEN(cart.ahorro)}</dd></div></dl>
-          {authenticated ? <Link className="store-button" to="/checkout">Continuar a compra</Link>
-            : <Link className="store-button" to="/login" state={{from:"/checkout"}}>Iniciar sesión para comprar</Link>}
-          <p>La confirmación de pedidos estará disponible en la Fase 6.</p>
+          {(checkout.type==="login"||checkout.type==="checkout") && <Link className="store-button purchase-checkout-button" to={checkout.to}
+            state={checkout.type==="login"?{from:"/checkout"}:undefined}>{checkout.label}</Link>}
+          {checkout.type==="disabled" && <p role="status">La compra no está habilitada en este entorno.</p>}
+          {checkout.type==="loading" && authenticated && <p role="status">Comprobando disponibilidad de compra…</p>}
+          {checkout.type==="error" && <div role="alert"><p>No pudimos comprobar la disponibilidad de compra.</p>
+            <button type="button" className="purchase-secondary" onClick={retryCheckout}>Volver a comprobar</button></div>}
           <Link to="/catalogo">Continuar comprando</Link>
         </aside>
       </div>
     </SectionState>
+    {!cartLoading && <CartRecommendations items={cart.items} />}
   </div>;
 }
 
@@ -100,7 +108,7 @@ export function PurchaseFavorites() {
   const {favorites,favoritesLoading,errors,busy,refresh,sessionLoading}=purchase;
   return <div className="store-shell store-listing purchase-page">
     <StoreBreadcrumb items={[{name:"Inicio",to:"/"},{name:"Favoritos"}]} />
-    <header className="purchase-heading"><div><h1>Favoritos</h1><p>{favorites.length} productos guardados</p></div></header>
+    <header className="purchase-heading"><div><h1>Favoritos</h1><p>{formatCartQuantity(favorites.length)} {favorites.length===1?"guardado":"guardados"}</p></div></header>
     <DraftSync purchase={purchase} />
     <SectionState loading={sessionLoading||favoritesLoading} error={errors.favorites} refresh={refresh}
       empty={!favorites.length&&"Todavía no tienes productos favoritos."}>

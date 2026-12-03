@@ -15,7 +15,7 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
         assert.equal(uri.pathname,'/unishop_cms_nueva_test');
     }
     const [owner,pool] = settings.map((connectionString) => new pg.Pool({ connectionString }));
-    const server = createApp({ database:pool, cmsCommercialEnabled:true, checkout:{ enabled:true,deliveryFee:'6.50' },
+    const server = createApp({ database:pool, cmsCommercialEnabled:true, checkout:{ enabled:true,deliveryFee:'10.00' },
         verifyToken: async (token) => ({ uid:`checkout-${token.split('.')[0]}` }), logger:() => {},
     }).listen(0,'127.0.0.1');
     await once(server,'listening');
@@ -49,6 +49,8 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
     const stock = async (id) => (await owner.query('SELECT stock FROM public.productos WHERE id_producto=$1',[id])).rows[0].stock;
     const attempt = (aprobado,metodo='STRIPE_SIMULADO') => ({ clave:randomUUID(),metodo,aprobado });
     assert.equal(await call('/checkout',{ user:null,status:401 }), 'AUTH_REQUIRED');
+    assert.equal((await call('/checkout')).tarifaDelivery,'10.00');
+    assert.equal(await call('/notificaciones',{ user:null,status:401 }), 'AUTH_REQUIRED');
     assert.equal(await call('/checkout/cotizar',{ body:pickup,status:409 }), 'EMPTY_CART');
 
     await t.test('vigencias, cupón, exactitud y dirección requerida', async () => {
@@ -65,7 +67,12 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
         assert.equal(summary.ahorroProductos,'12.00');
         assert.equal(summary.subtotal,'47.97');
         assert.equal(summary.descuento,'4.80');
-        assert.equal(summary.total,'49.67');
+        assert.equal(summary.costo_envio,'10.00');
+        assert.equal(summary.total,'53.17');
+        assert.equal((await quote(pickup)).costo_envio,'0.00');
+        const freeShipping=await owner.query(`INSERT INTO public.cupones(codigo,nombre,tipo_descuento,valor)
+            VALUES('CHECKSHIP','Prueba envío gratis','ENVIO_GRATIS',0) RETURNING codigo`);
+        assert.equal((await quote({entrega:'DELIVERY',cupon:freeShipping.rows[0].codigo})).costo_envio,'0.00');
         const delivery = input(summary,{ entrega:'DELIVERY',cupon:'check10' });
         await call('/pedidos',{ body:delivery,status:400 });
         await owner.query('UPDATE cms.cms_promociones SET fin=now() WHERE id=$1',[promo.rows[0].id]);
@@ -77,6 +84,8 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
         const body = input(await quote());
         const [order,repeated] = await Promise.all([call('/pedidos',{ body }),call('/pedidos',{ body })]);
         assert.equal(order.id,repeated.id);
+        assert.ok((await call('/notificaciones',{ user:'one' })).items.some((entry)=>entry.id_pedido===order.id));
+        assert.equal((await call('/notificaciones',{ user:'two' })).items.length,0);
         assert.deepEqual(await call('/checkout/recuperar',{ body:{ clave:body.clave } }),{ id:order.id });
         await call('/checkout/recuperar',{ user:'two',body:{ clave:body.clave },status:404 });
         assert.equal(order.total,'59.97');
@@ -148,11 +157,11 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
         await call('/carrito',{ method:'DELETE',version:cartState.version });
         await cart(c,1);
         await owner.query(`INSERT INTO public.cupones(codigo,nombre,tipo_descuento,valor)
-            VALUES('CHECKFIX','Prueba fija','MONTO_FIJO',30),('CHECKSHIP','Prueba envío','ENVIO_GRATIS',0)`);
+            VALUES('CHECKFIX','Prueba fija','MONTO_FIJO',30),('CHECKSHIP2','Prueba envío','ENVIO_GRATIS',0)`);
         const fixed = await quote({ ...pickup,cupon:'CHECKFIX' });
         assert.equal(fixed.descuento,'15.20');
         assert.equal(fixed.total,'0.00');
-        const delivery = { entrega:'DELIVERY',cupon:'CHECKSHIP' };
+        const delivery = { entrega:'DELIVERY',cupon:'CHECKSHIP2' };
         const free = await quote(delivery);
         assert.equal(free.costo_envio,'0.00');
         const order = await call('/pedidos',{ body:input(free,{ ...delivery,direccion:'Dirección sintética' }) });

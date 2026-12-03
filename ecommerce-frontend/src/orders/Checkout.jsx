@@ -3,9 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { usePurchase } from "../purchase/purchaseContext.js";
 import { formatPEN } from "../utils/formatPEN.js";
-import { getOrder, methods, orderError, sendOrder } from "./orderApi.js";
+import { getOrder, orderError, sendOrder } from "./orderApi.js";
 
 import { OrderTotals } from "./OrderTotals.jsx";
+import { formatCartQuantity } from "../purchase/formatCartQuantity.js";
+import { PaymentMethodCards } from "./PaymentMethodCards.jsx";
+import { checkoutStages,paymentMethodStorageKey } from "./orderPresentation.js";
+import { DeliveryMethodCards } from "./DeliveryMethodCards.jsx";
 
 export default function Checkout() {
   const { apiUser, user } = useContext(AuthContext);
@@ -22,6 +26,7 @@ export default function Checkout() {
     direccion: "", referencia: "", cupon: "",
   }));
   const [method,setMethod] = useState("");
+  const [notice,setNotice]=useState("");
   const recoverySlot = `unishop:order-attempt:${apiUser.uid}`;
   const [pendingAttempt,setPendingAttempt] = useState(() => Boolean(sessionStorage.getItem(recoverySlot)));
 
@@ -56,7 +61,9 @@ export default function Checkout() {
     const data = selection();
     try {
       if (!quote) {
-        setQuote(await sendOrder(apiUser,"/checkout/cotizar",data));
+        const summary=await sendOrder(apiUser,"/checkout/cotizar",data);
+        setQuote(summary);
+        setNotice("Importe y disponibilidad verificados por UniShop.");
       } else {
         const body = { ...data, huella: quote.huella, nombre: contact.nombre.trim(),
           correo: contact.correo.trim().toLowerCase(), telefono: contact.telefono.trim(),
@@ -68,7 +75,9 @@ export default function Checkout() {
         const order = await sendOrder(apiUser,"/pedidos",{ ...body, clave: key });
         sessionStorage.removeItem(recoverySlot);
         setPendingAttempt(false);
-        navigate(`/pedidos/${order.id}`,{ replace: true,state: { method: method || options.metodos[0] } });
+        const selectedMethod=method||options.metodos[0];
+        sessionStorage.setItem(paymentMethodStorageKey(apiUser.uid,order.id),selectedMethod);
+        navigate(`/pedidos/${order.id}`,{ replace: true,state: { method: selectedMethod } });
         void refresh();
       }
     } catch (failure) {
@@ -79,7 +88,7 @@ export default function Checkout() {
       setBusy(false);
     }
   }
-  const field = (name,label,extra = {}) => <label>{label}
+  const field = (name,label,extra = {}) => <label className="checkout-field">{label}
     <input {...extra} value={contact[name]} onChange={(event) => {
       const value = event.target.value;
       setContact((current) => ({ ...current,[name]: value }));
@@ -87,9 +96,21 @@ export default function Checkout() {
     }} />
   </label>;
 
-  return <div className="store-shell purchase-page">
-    <header className="purchase-heading"><div><h1>Confirmar compra</h1>
-      <p>Simulación sin cobros ni datos bancarios.</p></div><Link to="/carrito">Volver al carrito</Link></header>
+  return <div className="store-shell purchase-page order-page checkout-page">
+    <header className="purchase-heading checkout-heading"><div><span className="order-eyebrow">UniShop</span><h1>Revisa y paga tu compra</h1>
+      <p>El importe se confirma antes de continuar.</p></div><Link to="/carrito">Volver al carrito</Link></header>
+    <ol className="checkout-steps" aria-label="Etapas de compra">
+      {checkoutStages.map((stage,index)=>{
+        const contactComplete=Boolean(contact.nombre.trim()&&contact.correo.trim()&&contact.telefono.trim());
+        const current=quote?3:contactComplete?2:1;
+        const step=index+1;
+        return <li className={step===current?"is-current":step<current?"is-complete":""}
+          aria-current={step===current?"step":undefined} key={stage}>
+          <span>{index+1}</span><span>{stage}</span>
+        </li>;
+      })}
+    </ol>
+    {notice && <p className="order-notice" role="status">{notice}<button type="button" aria-label="Cerrar aviso" onClick={()=>setNotice("")}>×</button></p>}
     {error && <p role="alert" className="purchase-notice purchase-error">{error}</p>}
     {pendingAttempt && <div className="purchase-notice">
       <p>Hay un intento anterior por comprobar.</p>
@@ -99,35 +120,41 @@ export default function Checkout() {
     {!options && !error && <p role="status">Consultando opciones…</p>}
     {options && !options.habilitado && <p>La compra simulada no está habilitada en este entorno.</p>}
     {options?.habilitado && <form className="purchase-layout" onSubmit={submit}>
-      <div className="purchase-summary order-fields">
-        <h2>Contacto y entrega</h2>
+      <div className="checkout-form-column">
+        <section className="purchase-summary order-fields checkout-section">
+        <h2>Datos de contacto</h2>
         {field("nombre","Nombre completo",{ required: true,maxLength:150,autoComplete:"name" })}
         {field("correo","Correo",{ required: true,type:"email",maxLength:255,autoComplete:"email" })}
         {field("telefono","Teléfono",{ required: true,type:"tel",maxLength:15,autoComplete:"tel",pattern:"[+0-9 \\-]{6,15}" })}
-        <label>Entrega<select value={delivery} onChange={(event) => { setDelivery(event.target.value); setQuote(null); }}>
-          <option value="RECOJO_EN_TIENDA">Recojo en tienda</option>
-          <option value="DELIVERY" disabled={!options.delivery}>Delivery simulado</option>
-        </select></label>
+        </section>
+        <section className="purchase-summary checkout-section">
+          <DeliveryMethodCards value={delivery} onChange={(next)=>{setDelivery(next);setQuote(null);}}
+            available={options.delivery} fee={options.tarifaDelivery} />
         {delivery === "DELIVERY" && <>
           {field("direccion","Dirección",{ required:true,maxLength:400,autoComplete:"street-address" })}
           {field("referencia","Referencia",{ maxLength:250 })}
-          <p>Tarifa configurada para la simulación.</p>
+          <p className="checkout-muted">La tarifa indicada es de demostración; el total final lo calcula UniShop.</p>
         </>}
-        {field("cupon","Cupón opcional",{ maxLength:50 })}
-        <label>Método de pago simulado<select value={method || options.metodos[0] || ""} onChange={(event) => setMethod(event.target.value)}>
-          {!options.metodos.length && <option value="">Sin métodos habilitados</option>}
-          {options.metodos.map((id) => <option key={id} value={id}>{methods[id]}</option>)}
-        </select></label>
+        </section>
+        <section className="purchase-summary checkout-section">
+          {options.metodos.length ? <PaymentMethodCards value={method||options.metodos[0]} onChange={setMethod} available={options.metodos} />
+            : <p role="status">No hay métodos de pago habilitados.</p>}
+        </section>
       </div>
-      <aside className="purchase-summary">
-        <h2>Resumen de compra</h2>
+      <aside className="purchase-summary checkout-review">
+        <span className="order-eyebrow">Resumen</span><h2>Tu compra</h2>
         {quote ? <>
           <ul>{quote.items.map((line) => <li key={line.id}>{line.cantidad} × {line.producto.nombre} · {formatPEN(line.precio)}</li>)}</ul>
+          {field("cupon","Cupón de descuento",{ maxLength:50,autoComplete:"off",placeholder:"Ingresa tu código" })}
           <OrderTotals value={quote} />
-        </> : <p>{cartLoading ? "Cargando el carrito…" : `${cartCount} unidades en el carrito`}</p>}
+        </> : <>
+          <p>{cartLoading ? "Cargando el carrito…" : `${formatCartQuantity(cartCount)} en el carrito`}</p>
+          {field("cupon","Cupón de descuento",{ maxLength:50,autoComplete:"off",placeholder:"Ingresa tu código" })}
+        </>}
         <button className="store-button" disabled={busy || !cartCount || !options.metodos.length || cartLoading}>
-          {busy ? "Procesando…" : quote ? "Confirmar pedido simulado" : "Revisar importe"}
+          {busy ? "Procesando…" : quote ? "Continuar al pago" : "Revisar compra"}
         </button>
+        <p className="simulation-note">Entorno de demostración. No se realizará ningún cobro real.</p>
         <p><Link to="/pedidos">Mis pedidos</Link></p>
       </aside>
     </form>}

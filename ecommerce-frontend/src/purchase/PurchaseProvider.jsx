@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { AuthContext } from "../context/AuthContext";
 import { PurchaseContext } from "./purchaseContext.js";
 import { createPurchaseApi, purchaseError } from "./purchaseApi.js";
+import { confirmAndClearGuestCart, guestSyncNotice } from "./guestSyncConfirmation.js";
 import { cartLimit, decodeGuestCart, decodeGuestFavorites, emptyCart, favoriteLimit,
   guestCartKey, guestFavoritesKey, newGuestCart, priceChanged } from "./guestState.js";
 
@@ -31,6 +32,7 @@ function PurchaseSession({ auth, children }) {
   const [adjustments,setAdjustments]=useState([]);
   const [pendingSync,setPendingSync]=useState(false);
   const [pendingFavorites,setPendingFavorites]=useState(false);
+  const [checkoutState,setCheckoutState]=useState("loading");
   const controller=useRef(null);
   const working=useRef(false);
   const generation=useRef(0);
@@ -95,17 +97,14 @@ function PurchaseSession({ auth, children }) {
         try {
           const data=await api.sync(batch.clave,batch.items,signal);
           if (signal.aborted)return;
-          const cleared=await guestLock(()=>{
-            if (signal.aborted)return false;
-            const saved=read(guestCartKey,decodeGuestCart,emptyCart());
-            if (saved.clave!==batch.clave) return !saved.items.length;
-            return save(guestCartKey,emptyCart());
-          });
+          const localResult=await guestLock(()=>signal.aborted
+            ? {outcomes:[],cleared:false,replaced:false}
+            : confirmAndClearGuestCart(localStorage,batch,data));
           if (signal.aborted)return;
           updateCart(data);
-          setPendingSync(!cleared);
+          setPendingSync(!localResult.cleared);
           setAdjustments(data.ajustes??[]);
-          setNotice({text:"Tu carrito de invitado se combinó con tu cuenta."});
+          setNotice({text:guestSyncNotice(localResult,data.repetida)});
         } catch(error) {
           if (!signal.aborted && error.code==="CART_SYNC_DISABLED") {
             await guestLock(()=>{
@@ -135,8 +134,20 @@ function PurchaseSession({ auth, children }) {
     }
   },[api,verified,load,updateCart,updateFavorites]);
 
+  const refreshCheckout=useCallback(async(signal)=>{
+    if(!verified){setCheckoutState("disabled");return;}
+    setCheckoutState("loading");
+    try {
+      const options=await api.checkoutOptions(signal);
+      if(!signal.aborted)setCheckoutState(options.habilitado?"enabled":"disabled");
+    } catch {
+      if(!signal.aborted)setCheckoutState("error");
+    }
+  },[api,verified]);
+
   useEffect(()=>{
     if (auth.loading) return;
+    setCheckoutState(verified?"loading":"disabled");
     const current=new AbortController();
     controller.current=current;
     const bootstrap=async ()=>{
@@ -144,6 +155,7 @@ function PurchaseSession({ auth, children }) {
       if (!current.signal.aborted && verified) await sync(current.signal);
     };
     void bootstrap();
+    void refreshCheckout(current.signal);
     const refresh=()=>{if(document.visibilityState!=="hidden")void load(current.signal);};
     const storage=(event)=>{
       if (!verified && [guestCartKey,guestFavoritesKey].includes(event.key)) refresh();
@@ -159,7 +171,7 @@ function PurchaseSession({ auth, children }) {
       window.removeEventListener("storage",storage);
       document.removeEventListener("visibilitychange",refresh);
     };
-  },[load,sync,auth.loading,verified]);
+  },[load,sync,auth.loading,verified,refreshCheckout]);
 
   const run=async (operation)=>{
     const signal=controller.current?.signal;
@@ -234,13 +246,14 @@ function PurchaseSession({ auth, children }) {
   });
 
   const refresh=()=>{if(controller.current)void load(controller.current.signal,true);};
+  const retryCheckout=()=>{if(controller.current)void refreshCheckout(controller.current.signal);};
   const retrySync=()=>{if(controller.current)void sync(controller.current.signal);};
   const value={
-    authenticated:verified,sessionLoading:auth.loading,cart,favorites,cartLoading,favoritesLoading,busy,
+    authenticated:verified,sessionLoading:auth.loading,cart,favorites,cartLoading,favoritesLoading,busy,checkoutState,
     cartCount:verified ? cart.cantidad : guest.items.reduce((n,row)=>n+row.cantidad,0),
     favoriteCount:verified ? favorites.length : guestFav.length,
     favoriteIds:new Set(verified ? favorites.map((item)=>item.id) : guestFav),
-    notice,errors,adjustments,pendingSync,pendingFavorites,refresh,retrySync,
+    notice,errors,adjustments,pendingSync,pendingFavorites,refresh,retrySync,retryCheckout,
     add:(id,count=1)=>update("add",id,count),setQuantity:(id,count)=>update("set",id,count),
     remove:(id)=>update("remove",id),clear:()=>update("clear"),toggleFavorite,
   };

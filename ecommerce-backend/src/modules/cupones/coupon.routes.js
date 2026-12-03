@@ -1,3 +1,4 @@
+import { withTransaction } from '../../db/transaction.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError } from '../../shared/httpError.js';
@@ -37,15 +38,16 @@ function parse(schema,value) {
 export function couponRoutes(database) {
     const router=Router();
     const repo=createCouponRepository(database);
+    const write=(_req,work)=>withTransaction(database,(db)=>work(createCouponRepository(db)));
     router.get('/',async (req,res)=>res.json({data:await repo.list(parse(list,req.query))}));
-    router.post('/',async (req,res)=>res.status(201).json({data:await repo.create(parse(checks(config),req.body))}));
+    router.post('/',async (req,res)=>res.status(201).json({data:await write(req,(store)=>store.create(parse(checks(config),req.body)))}));
     router.patch('/:id',async (req,res)=>{
         const {version:expected,...body}=parse(checks(config.extend({version})),req.body);
-        res.json({data:await repo.update(parse(id,req.params.id),expected,body)});
+        res.json({data:await write(req,(store)=>store.update(parse(id,req.params.id),expected,body))});
     });
     router.patch('/:id/estado',async (req,res)=>{
         const {version:expected,activo}=parse(z.strictObject({version,activo:z.boolean()}),req.body);
-        res.json({data:await repo.update(parse(id,req.params.id),expected,{activo})});
+        res.json({data:await write(req,(store)=>store.update(parse(id,req.params.id),expected,{activo}))});
     });
     router.use((error,_req,_res,next)=>{
         if (error.code==='23505' && error.constraint==='cupones_codigo_key') {

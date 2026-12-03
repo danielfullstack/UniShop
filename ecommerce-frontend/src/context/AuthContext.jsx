@@ -151,7 +151,7 @@ export function AuthProvider({ children }) {
     };
     saveLocalProfile(firebaseUser.uid, nextLocal);
     setSession((current) => current.status === "ready" && current.firebaseUser === firebaseUser
-      ? { ...current, profile: updated, local: nextLocal } : current);
+      ? { ...current, profile: { ...current.profile, ...updated }, local: nextLocal } : current);
   }, [session]);
 
   const resetPassword = useCallback(async (email) => {

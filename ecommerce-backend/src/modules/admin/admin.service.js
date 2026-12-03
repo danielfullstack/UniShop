@@ -85,7 +85,7 @@ export function createAdminService(database, makeRepository, images) {
             });
         },
         changeState(id, { version, estado }) {
-            return transaction(async (repository) => {
+            return transaction(async (repository,client) => {
                 const product = current(await repository.getProduct(id, true), version, 'Producto');
                 if (transitions[product.estado] !== estado) {
                     throw new HttpError(409, 'INVALID_PRODUCT_TRANSITION', 'Ese cambio de estado no está permitido.');
@@ -104,7 +104,7 @@ export function createAdminService(database, makeRepository, images) {
             return (await repo.listCategories()).map(toAdminCategory);
         },
         createCategory(input) {
-            return transaction(async (repository) => {
+            return transaction(async (repository,client) => {
                 if (await repository.reserveCategory(input.nombre)) {
                     throw new HttpError(409, 'CATEGORY_CONFLICT', 'Ya existe una categoría con ese nombre.');
                 }
@@ -112,7 +112,7 @@ export function createAdminService(database, makeRepository, images) {
             });
         },
         updateCategory(id, { version, ...input }) {
-            return transaction(async (repository) => {
+            return transaction(async (repository,client) => {
                 current(await repository.getCategory(id, true), version, 'Registro de categoría');
                 if (input.nombre !== undefined && await repository.reserveCategory(input.nombre, id)) {
                     throw new HttpError(409, 'CATEGORY_CONFLICT', 'Ya existe una categoría con ese nombre.');

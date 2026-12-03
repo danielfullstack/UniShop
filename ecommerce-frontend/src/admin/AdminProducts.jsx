@@ -1,8 +1,11 @@
+import { apiProductRepository } from "../repositories/ApiProductRepository.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { adminErrorMessage } from "../services/api/admin.js";
 import { formatPEN } from "../utils/formatPEN";
 import { useAdminQuery } from "./useAdminQuery.js";
+import { can } from "./modules.js";
+import AdminRelations from "./AdminRelations.jsx";
 import ProductForm from "./ProductForm.jsx";
 import AdminImages from "./AdminImages.jsx";
 
@@ -10,7 +13,7 @@ const stateNames = { EN_EDICION: "En edición", ACTIVO: "Activo", INACTIVO: "Ina
 const defaultFilters = { q: "", categoria: "", estado: "", disponibilidad: "", orden: "recientes" };
 
 export default function AdminProducts() {
-  const { api, onAccessError } = useOutletContext();
+  const { api, onAccessError,grants } = useOutletContext();
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState(null);
@@ -24,7 +27,7 @@ export default function AdminProducts() {
     return api.products(query, signal);
   }, [api, filters, page]);
   const query = useAdminQuery(load, onAccessError);
-  const categoryQuery = useAdminQuery(api.categories, onAccessError);
+  const categoryQuery = useAdminQuery(can(grants,"categorias.leer") ? api.categories : apiProductRepository.categories, onAccessError);
   const categories = categoryQuery.data ?? [];
 
   useEffect(() => () => detailRequest.current?.abort(), []);
@@ -84,6 +87,18 @@ export default function AdminProducts() {
   };
   const meta = query.data?.meta;
   const details = editor?.product;
+  const draft=!details || details.estado==="EN_EDICION";
+  const rights={
+    create:can(grants,"productos.crear") && can(grants,"precios.borrador"),
+    fields:can(grants,draft ? "productos.editar_borrador" : "productos.editar"),
+    prices:can(grants,draft ? "precios.borrador" : "precios.editar"),
+    stock:can(grants,"inventario.ajustar"),
+    photoUpload:can(grants,"imagenes.subir") && (draft || can(grants,"imagenes.publicados")),
+    photoManage:can(grants,"imagenes.gestionar") && (draft || can(grants,"imagenes.publicados")),
+    relationRead:can(grants,"relaciones.leer"),
+    relationWrite:can(grants,"relaciones.gestionar"),
+    change:can(grants,details?.estado==="ACTIVO" ? "productos.desactivar" : "productos.publicar"),
+  };
   const blockers = details?.requisitosPublicacionPendientes ?? [];
   const refreshPublication = async (id) => {
     try {
@@ -100,7 +115,7 @@ export default function AdminProducts() {
     <section className="manage-card">
       <div className="manage-title">
         <div><h1>Productos</h1><p>{meta ? `${meta.total} productos` : "Catálogo administrativo"}</p></div>
-        <button type="button" className="manage-primary" disabled={saving || !categories.length} onClick={() => open()}>Nuevo producto</button>
+        {rights.create && <button type="button" className="manage-primary" disabled={saving || !categories.length} onClick={() => open()}>Nuevo producto</button>}
       </div>
       {message && <p role="status" className="manage-success">{message}</p>}
       {error && <p role="alert" className="manage-error">{error}</p>}
@@ -109,16 +124,17 @@ export default function AdminProducts() {
           {editor.loading ? <p role="status">Cargando producto…</p> : (
             <>
               <ProductForm key={details ? `${details.id}:${details.version}` : "new"} product={details}
-                categories={categories} saving={saving} onSave={save} onClose={close}
+                categories={categories} rights={rights} saving={saving} onSave={save} onClose={close}
                 publication={details && <div className="manage-state">
                   <span className="manage-badge" data-state={details.estado}>{stateNames[details.estado]}</span>
                   <button type="button" disabled={saving} onClick={() => open(details.id)}>Recargar ficha</button>
-                  <button type="button" disabled={saving || (details.estado !== "ACTIVO" && blockers.length > 0)}
-                    onClick={() => changeState(details)}>{details.estado === "ACTIVO" ? "Desactivar" : "Publicar"}</button>
+                  {rights.change && <button type="button" disabled={saving || (details.estado !== "ACTIVO" && blockers.length > 0)}
+                    onClick={() => changeState(details)}>{details.estado === "ACTIVO" ? "Desactivar" : "Publicar"}</button>}
                   {details.estado !== "ACTIVO" && blockers.length > 0 &&
                     <ul>{blockers.map((item) => <li key={item}>{item}</li>)}</ul>}
                 </div>}
-                images={details && <AdminImages key={details.id} productId={details.id} api={api}
+                relations={details && rights.relationRead && <AdminRelations writable={rights.relationWrite} productId={details.id} api={api} onAccessError={onAccessError} />}
+                images={details && <AdminImages canUpload={rights.photoUpload} canManage={rights.photoManage} key={details.id} productId={details.id} api={api}
                   onAccessError={onAccessError} onChanged={() => refreshPublication(details.id)} />} />
             </>
           )}

@@ -25,7 +25,7 @@ function GalleryPreview({ image, load, onAccessError }) {
     : <span className="manage-preview-placeholder">Cargando vista previa…</span>;
 }
 
-export default function AdminImages({ productId, api, onAccessError, onChanged }) {
+export default function AdminImages({ productId, api, onAccessError, onChanged, canUpload=true,canManage=true }) {
   const [gallery, setGallery] = useState(null);
   const [selection, setSelection] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -122,7 +122,7 @@ export default function AdminImages({ productId, api, onAccessError, onChanged }
         <button type="button" onClick={refresh}>Reintentar</button></div>}
       {data && <>
         <p>{items.length} de {data.limite} imágenes</p>
-        {data.almacenamientoHabilitado ? (
+        {data.almacenamientoHabilitado && canUpload ? (
           <div className="manage-upload" onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => { event.preventDefault(); if (items.length < data.limite) select(event.dataTransfer.files); }}>
             <label>Seleccionar o arrastrar una imagen
@@ -140,7 +140,7 @@ export default function AdminImages({ productId, api, onAccessError, onChanged }
               {feedback?.error && <button type="button" disabled={busy} onClick={checkStatus}>Consultar carga</button>}
             </div>}
           </div>
-        ) : <p>El almacenamiento de imágenes aún no está habilitado.</p>}
+        ) : !data.almacenamientoHabilitado && <p>El almacenamiento de imágenes aún no está habilitado.</p>}
         {busy && <progress aria-label="Operación de galería en curso" />}
         {feedback && <p role={feedback.error ? "alert" : "status"}
           className={feedback.error ? "manage-error" : "manage-success"}>{feedback.text}</p>}
@@ -149,7 +149,7 @@ export default function AdminImages({ productId, api, onAccessError, onChanged }
             {image.gestionada ? <GalleryPreview image={image} load={api.imagePreview} onAccessError={onAccessError} />
               : <span className="manage-preview-placeholder">Referencia anterior</span>}
             <strong>{image.principal ? "Principal" : `Imagen ${index + 1}`}</strong>
-            <div className="manage-actions">
+            {canManage && <div className="manage-actions">
               <button type="button" onClick={() => reorder(index, -1)} disabled={busy || index === 0}
                 aria-label={`Adelantar imagen ${index + 1}`}>↑</button>
               <button type="button" onClick={() => reorder(index, 1)} disabled={busy || index === items.length - 1}
@@ -160,7 +160,7 @@ export default function AdminImages({ productId, api, onAccessError, onChanged }
               </button>}
               <button type="button" disabled={busy} aria-label={`Quitar imagen ${index + 1}`}
                 onClick={() => remove(image)}>Quitar</button>
-            </div>
+            </div>}
           </li>)}
         </ol>}
       </>}

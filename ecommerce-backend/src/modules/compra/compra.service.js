@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { lockActiveAccount } from '../usuarios/activeAccount.js';
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../shared/httpError.js';
 import { createPurchaseRepository } from './compra.repository.js';
@@ -22,6 +23,25 @@ export function quoteTotals(items) {
 
 const limit=()=>new HttpError(409,'CART_LIMIT','El carrito admite hasta 60 productos diferentes.');
 const adjustment=(item)=>({id:item.id,solicitada:item.solicitada,cantidad:item.cantidad,motivo:item.motivo});
+const syncOutcome=(id,solicitada,cantidadAplicada,cantidadFinal,motivo)=>({
+    id,resultado:cantidadAplicada===0?'EXCLUIDO':cantidadAplicada<solicitada?'AJUSTADO':'GUARDADO',
+    cantidadSolicitada:solicitada,cantidadAplicada,cantidadFinal,motivo:cantidadAplicada<solicitada?(motivo??'CANTIDAD_LIMITADA'):null,
+});
+function recoverLegacyOutcomes(items,ajustes) {
+    const byId=new Map((Array.isArray(ajustes)?ajustes:[]).map((row)=>[row.id,row]));
+    return items.map(({id,cantidad})=>{
+        const row=byId.get(id);
+        if (!row) return syncOutcome(id,cantidad,cantidad,null,null);
+        const requested=Number(row.solicitada);
+        const final=Number(row.cantidad);
+        if (!Number.isInteger(requested)||!Number.isInteger(final)) {
+            throw new HttpError(500,'SYNC_RECEIPT_INVALID','No se pudo verificar el resultado de una sincronización anterior.');
+        }
+        const before=Math.max(0,requested-cantidad);
+        const applied=Math.max(0,Math.min(cantidad,final-before));
+        return syncOutcome(id,cantidad,applied,final,row.motivo);
+    });
+}
 
 export function createPurchaseService(pool, commercialEnabled) {
     const repository=createPurchaseRepository(pool,commercialEnabled);
@@ -30,6 +50,7 @@ export function createPurchaseService(pool, commercialEnabled) {
         return {version:saved.version,...quoteTotals(await repo.quote(saved.items))};
     };
     const modify=(user,work,{sync=false}={})=>withTransaction(pool,async (db)=>{
+        await lockActiveAccount(db,user);
         const repo=createPurchaseRepository(db,commercialEnabled);
         if (sync) {
             try { await repo.verifySync(); }
@@ -83,11 +104,24 @@ export function createPurchaseService(pool, commercialEnabled) {
             const previous=ledger[key];
             if (previous) {
                 if (previous.fingerprint!==fingerprint) throw new HttpError(409,'SYNC_KEY_REUSED','El identificador ya corresponde a otro carrito.');
-                return {...await cart(repo,user),ajustes:previous.ajustes,repetida:true};
+                const ajustes=Array.isArray(previous.ajustes)?previous.ajustes:[];
+                const resultados=Array.isArray(previous.resultados)
+                    ? previous.resultados : recoverLegacyOutcomes(items,ajustes);
+                return {...await cart(repo,user),ajustes,repetida:true,
+                    confirmacionSincronizacion:{clave:key,repetida:true,items:resultados}};
             }
             if (Object.keys(ledger).length>=512) throw new HttpError(409,'SYNC_RECEIPTS_LIMIT','Se alcanzó el límite de combinaciones para esta cuenta.');
+            await repo.lockProducts(items.map(({id})=>id));
             const current=new Map((await repo.readCart(user)).items.map((item)=>[item.id,item.cantidad]));
             const checked=await repo.quote(items.map((item)=>({id:item.id,cantidad:item.cantidad+(current.get(item.id)??0)})));
+            const checkedById=new Map(checked.map((item)=>[item.id,item]));
+            const resultados=items.map(({id,cantidad})=>{
+                const result=checkedById.get(id);
+                if (!result) throw new HttpError(500,'SYNC_RESULT_INCOMPLETE','No se pudo confirmar cada producto del carrito.');
+                const prior=current.get(id)??0;
+                const applied=Math.max(0,Math.min(cantidad,result.cantidad-prior));
+                return syncOutcome(id,cantidad,applied,result.cantidad,result.motivo);
+            });
             const available=checked.filter((item)=>item.cantidad>0);
             for (const item of available) current.set(item.id,item.cantidad);
             for (const item of checked) if (!item.cantidad) current.delete(item.id);
@@ -97,11 +131,13 @@ export function createPurchaseService(pool, commercialEnabled) {
             await repo.putItems(cartId,available.map(({id,cantidad})=>({id,cantidad})));
             await repo.clampPendingOrders(user,checked.map(({id,cantidad})=>({id,cantidad})));
             const ajustes=checked.filter((item)=>item.motivo).map(adjustment);
-            await repo.saveReceipt(cartId,key,{fingerprint,ajustes});
-            return {...await cart(repo,user),ajustes,repetida:false};
+            await repo.saveReceipt(cartId,key,{fingerprint,ajustes,resultados});
+            return {...await cart(repo,user),ajustes,repetida:false,
+                confirmacionSincronizacion:{clave:key,repetida:false,items:resultados}};
         },{sync:true}),
         favorites:(user)=>favorites(repository,user),
         putFavorites:(user,ids)=>withTransaction(pool,async (db)=>{
+            await lockActiveAccount(db,user);
             const repo=createPurchaseRepository(db,commercialEnabled);
             await repo.lockFavorites(user);
             const current=new Set(await repo.favoriteIds(user));
@@ -113,6 +149,7 @@ export function createPurchaseService(pool, commercialEnabled) {
             return {items:await favorites(repo,user),omitidos:checked.filter((item)=>!item.producto).map((item)=>item.id)};
         }),
         removeFavorite:(user,id)=>withTransaction(pool,async (db)=>{
+            await lockActiveAccount(db,user);
             const repo=createPurchaseRepository(db,commercialEnabled);
             await repo.lockFavorites(user);
             await repo.removeFavorite(user,id);

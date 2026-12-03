@@ -86,6 +86,12 @@ export function createCatalogRepository(database, { commercialEnabled = false } 
             return rows[0];
         },
 
+        async byIds(ids) {
+            if (!ids.length) return [];
+            const { rows } = await database.query(`SELECT ${fields('c.nombre AS categoria',price,previous)}
+                ${pricedProducts('$1::int[]')} AND p.id_producto=ANY($1::int[])`,[ids]);
+            return rows;
+        },
         async brands() {
             const { rows } = await database.query(`SELECT min(btrim(p.marca)) AS nombre
                 ${publicProducts} AND nullif(btrim(p.marca), '') IS NOT NULL

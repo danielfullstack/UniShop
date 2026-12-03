@@ -198,3 +198,6 @@
   .manage-picker-products label > span:last-child { grid-column:3; }
   .manage-picker-products img,.manage-picker-placeholder { width:40px; height:40px; }
 }
+
+.manage-notification-bell { display:inline-flex; position:relative; align-items:center; justify-content:center; min-height:38px; min-width:38px; border:1px solid #bad0ef; border-radius:8px; background:#fff; color:#174984; }
+.manage-notification-bell span { position:absolute; top:-7px; right:-6px; min-width:1.15rem; padding:.12rem .26rem; border-radius:999px; background:#a51924; color:white; font-size:.7rem; text-align:center; line-height:1rem; }

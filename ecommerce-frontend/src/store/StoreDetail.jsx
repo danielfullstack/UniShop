@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { apiProductRepository } from "../repositories/ApiProductRepository.js";
 import PurchaseActions from "../purchase/PurchaseActions.jsx";
-import StoreProductCard, { ProductPrice } from "./StoreProductCard.jsx";
+import { ProductRecommendations } from "../recommendations/StoreRecommendations.jsx";
+import { ProductPrice } from "./StoreProductCard.jsx";
 import StoreProductGallery from "./StoreProductGallery.jsx";
 import StoreBreadcrumb from "./StoreBreadcrumb.jsx";
 import StoreState from "./StoreState.jsx";
@@ -73,12 +74,7 @@ function ProductDetail({ product }) {
       </div>
     </article>
     <ProductInformation product={product} />
-    {product.relacionados?.length > 0 && <section className="store-related">
-      <h2>Productos relacionados</h2>
-      <div className="store-product-grid">
-        {product.relacionados.map((item) => <StoreProductCard key={item.id} product={item} />)}
-      </div>
-    </section>}
+    <ProductRecommendations product={product} />
   </>;
 }
 

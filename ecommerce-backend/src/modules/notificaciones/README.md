@@ -1,0 +1,7 @@
+# Centro administrativo de notificaciones
+
+La interfaz está en `/admin/notificaciones`. Las rutas `GET /api/v1/admin/notificaciones`, `GET /api/v1/admin/notificaciones/contador`, `PATCH /api/v1/admin/notificaciones/leidas` y `PATCH /api/v1/admin/notificaciones/:clave/leida` heredan autenticación Firebase, perfil activo y rol ADMINISTRADOR. La primera ruta pagina 20 filas. Filtros disponibles: `tipo`, `desde`, `hasta` y, para el listado, `leida` y `pagina`. Formato de clave de URL: `pedido-25`, `pago-25`, `estado-25` o `stock-25`.
+
+El centro deriva un evento operativo por pedido, intento de pago aprobado o rechazado, cambio de estado y alerta registrada. Un pago aprobado ya representa su transición a PAGADO. La alerta activa de stock bajo que llega a agotado conserva su clave para evitar que la misma alerta se duplique. La campana cuenta pendientes en los últimos 30 días de Lima y consulta una vez por minuto en pestañas visibles. El centro admite períodos de hasta 366 días. Marcar todas aplica el rango y el tipo elegidos.
+
+El feed proyecta código, SKU, estado, importe y clasificación simulada sin leer los mensajes privados de los clientes. Los recibos se registran en `notificaciones` con el ID del administrador y una clave interna de origen. Se serializan por destinatario y se insertan solamente para eventos aún sin leer. Una cuenta no cambia las lecturas de otra. Los recibos no se muestran como mensajes del pedido. Los enlaces abren el detalle del pedido o su producto exacto en Inventario.

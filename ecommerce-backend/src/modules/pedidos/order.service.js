@@ -1,3 +1,4 @@
+import { lockActiveAccount } from '../usuarios/activeAccount.js';
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../shared/httpError.js';
 import { createPurchaseRepository } from '../compra/compra.repository.js';
@@ -68,6 +69,7 @@ export function createOrderService(pool, commercialEnabled, options) {
         async options() {
             const active = options.enabled ? await repo.activeMethods() : [];
             return { habilitado: Boolean(options.enabled), delivery: options.deliveryFee !== undefined,
+                tarifaDelivery: options.enabled ? options.deliveryFee ?? null : null,
                 metodos: methods.filter((method) => active.includes(method)) };
         },
         quote(user,input) {
@@ -82,6 +84,7 @@ export function createOrderService(pool, commercialEnabled, options) {
         create(user, input) {
             requireSimulation();
             return withTransaction(pool, async (db) => {
+                await lockActiveAccount(db,user);
                 const cart = createPurchaseRepository(db, commercialEnabled);
                 const repository = createOrderRepository(db);
                 await cart.lockCart(user);
@@ -119,6 +122,7 @@ export function createOrderService(pool, commercialEnabled, options) {
         pay(user,id,input) {
             requireSimulation();
             return withTransaction(pool, async (db) => {
+                await lockActiveAccount(db,user);
                 const cart = createPurchaseRepository(db, commercialEnabled);
                 const { id_carrito: cartId } = await cart.lockCart(user);
                 const repository = createOrderRepository(db);
@@ -167,6 +171,7 @@ export function createOrderService(pool, commercialEnabled, options) {
         change(actor,id,state,admin) {
             requireSimulation();
             return withTransaction(pool, async (db) => {
+                if (!admin) await lockActiveAccount(db,actor);
                 const repository = createOrderRepository(db);
                 const order = await repository.find(id,admin ? null : actor,true);
                 if (!orderMetadata(order?.observaciones)) throw notFound();
@@ -186,7 +191,15 @@ export function createOrderService(pool, commercialEnabled, options) {
         },
         async list(user,filter,payments) {
             const rows = await repo.list(user,filter,payments);
-            return { items: rows.slice(0,20), pagina: filter.pagina, siguiente: rows.length > 20 };
+            const items = rows.slice(0,20).map((row) => ({
+                ...row,
+                permitePago: !payments && Boolean(options.enabled && row.simulado && row.estado === 'PENDIENTE'),
+            }));
+            return { items, pagina: filter.pagina, siguiente: rows.length > 20 };
+        },
+        async customerNotifications(user,{ pagina,leida }) {
+            const rows=await repo.customerNotifications(user,leida,pagina);
+            return { items:rows.slice(0,20),pagina,siguiente:rows.length>20 };
         },
     };
 }
