@@ -48,6 +48,8 @@ export function createAdminApi(user, request = apiRequest) {
     mainImage: (id, imageId, revision) => send(`${gallery(id)}/${imageId}/principal`, { method: "PATCH", body: { revision } }),
     removeImage: (id, imageId, revision) => send(`${gallery(id)}/${imageId}`, { method: "DELETE", body: { revision } }),
     products: (query, signal) => send("/productos", { query, signal, includeMeta: true }),
+    previewProductImport: (filas) => send("/productos/importacion/previsualizar", { method:"POST",body:{filas} }),
+    importProducts: (filas) => send("/productos/importacion", { method:"POST",body:{filas} }),
     product: (id, signal) => send(`/productos/${id}`, { signal }),
     saveProduct: (id, body) => send(id ? `/productos/${id}` : "/productos", {
       method: id ? "PATCH" : "POST", body,
@@ -115,6 +117,7 @@ const messages = {
   COUPON_CODE_CONFLICT: "Ya existe un cupón con ese código.",
   COUPON_CODE_IN_USE: "El código pertenece a pedidos existentes y debe conservarse.",
   SKU_CONFLICT: "Ya existe un producto con ese SKU.",
+  PRODUCT_IMPORT_INVALID: "El archivo debe incluir entre 1 y 50 filas válidas de productos.",
   CATEGORY_CONFLICT: "Ya existe una categoría con ese nombre.",
   CATEGORY_NOT_FOUND: "La categoría seleccionada ya no está disponible.",
   STALE_VERSION: "Otra edición se guardó primero. Recarga el registro antes de volver a guardar.",

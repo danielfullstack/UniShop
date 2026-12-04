@@ -14,6 +14,7 @@ import { cmsRoutes } from '../cms/cms.routes.js';
 import { createAdminController } from './admin.controller.js';
 import { createAdminRepository } from './admin.repository.js';
 import { createAdminService } from './admin.service.js';
+import { createProductImportService, productImportRows } from './productImport.service.js';
 
 const transient = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', '57P01', '57P02', '57P03', '53300', '57014', '55P03']);
 const isUnavailable = (error) => transient.has(error?.code) || /^08/.test(error?.code ?? '') ||
@@ -38,6 +39,14 @@ export function adminRoutes(database, verifyToken, images, cms) {
     const router = Router();
     const users = createUserService(createUserRepository(database));
     const admin = createAdminController(createAdminService(database, createAdminRepository, images));
+    const productImport = createProductImportService(database);
+    const importRows = (req) => {
+        const payload = req.body && Object.keys(req.body).length === 1 && Array.isArray(req.body.filas)
+            ? productImportRows.safeParse(req.body.filas) : null;
+        if (!payload?.success) throw new HttpError(400, 'PRODUCT_IMPORT_INVALID',
+            'El archivo debe incluir entre 1 y 50 filas de productos válidas.');
+        return payload.data;
+    };
 
     router.use((_req, res, next) => {
         res.set('Cache-Control', 'no-store');
@@ -45,6 +54,10 @@ export function adminRoutes(database, verifyToken, images, cms) {
     });
     router.use(authenticate(verifyToken), resolveActiveUser(users), requireRole('ADMINISTRADOR'));
     router.get('/productos', admin.listProducts);
+    router.post('/productos/importacion/previsualizar', async (req, res) =>
+        res.json({ data: await productImport.preview(importRows(req)) }));
+    router.post('/productos/importacion', async (req, res) =>
+        res.status(201).json({ data: await productImport.import(importRows(req), req.authUser.id_usuario) }));
     router.get('/productos/:id', admin.getProduct);
     router.post('/productos', admin.createProduct);
     router.patch('/productos/:id', admin.updateProduct);

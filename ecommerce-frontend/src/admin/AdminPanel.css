@@ -201,3 +201,20 @@
 
 .manage-notification-bell { display:inline-flex; position:relative; align-items:center; justify-content:center; min-height:38px; min-width:38px; border:1px solid #bad0ef; border-radius:8px; background:#fff; color:#174984; }
 .manage-notification-bell span { position:absolute; top:-7px; right:-6px; min-width:1.15rem; padding:.12rem .26rem; border-radius:999px; background:#a51924; color:white; font-size:.7rem; text-align:center; line-height:1rem; }
+.manage-product-actions { display:flex; flex-wrap:wrap; gap:.55rem; }
+.manage-import { display:grid; gap:.85rem; min-width:0; margin:1rem 0; padding:1rem; border:1px solid #dbe4f0; border-radius:12px; background:#f8fafc; }
+.manage-import-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
+.manage-import-heading h2 { margin:0; color:#0f172a; font-size:1.1rem; }
+.manage-import-heading p,.manage-import-note,.manage-import-file { margin:.25rem 0 0; color:#475569; font-size:.88rem; }
+.manage-import-actions { margin:0; }
+.manage-import-summary { margin:0; color:#0f172a; font-weight:700; }
+.manage-import-table { min-width:850px; }
+.manage-import-errors { min-width:190px; margin:0; padding-left:1rem; color:#b42318; }
+.manage-import-note { max-width:80ch; }
+@media(max-width:560px) {
+  .manage-product-actions { width:100%; }
+  .manage-product-actions button { flex:1 1 100%; }
+  .manage-import { padding:.75rem; }
+  .manage-import-heading { flex-direction:column; }
+  .manage-import-actions button { width:100%; }
+}

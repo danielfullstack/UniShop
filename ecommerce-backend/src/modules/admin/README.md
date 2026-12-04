@@ -1,6 +1,8 @@
 # Administración del catálogo · Fase 4A
 
-La interfaz principal de React es `/admin`. Abre Productos y ofrece Categorías desde el menú lateral. Dashboard, Inventario, Pedidos, Clientes, Pagos, Cupones, Alertas e Informes tienen pantallas de estado pendiente. `/admin-fb` redirige al panel unificado. Los componentes legados de administración quedan fuera de las rutas activas. El cambio es independiente de la fuente pública experimental y del checkout legado.
+La interfaz principal es `/admin`. Incluye productos, importación masiva, categorías, inventario, pedidos/pagos, clientes, cupones, CMS comercial, notificaciones, roles de consulta, dashboard e informes. `/admin-fb` redirige al panel unificado. Todas las rutas administrativas vuelven a verificar Firebase, cuenta activa y rol `ADMINISTRADOR` en PostgreSQL.
+
+La importación Excel/CSV crea productos en `EN_EDICION`, no sobrescribe SKU y registra stock inicial como movimiento de inventario. Formato, límites y flujo: [`docs/production/importacion-productos.md`](../../../../docs/production/importacion-productos.md).
 
 ## Contrato HTTP
 

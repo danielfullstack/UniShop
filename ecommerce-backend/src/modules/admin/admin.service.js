@@ -2,6 +2,7 @@ import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../shared/httpError.js';
 import { toAdminCategory, toAdminProduct, toAdminProductDetail } from './admin.adapter.js';
 import { createInventoryRepository } from '../inventario/inventory.repository.js';
+import { recordInventoryMovementInTransaction } from '../inventario/inventory.service.js';
 import { sku } from './admin.validator.js';
 
 const transitions = {
@@ -16,6 +17,27 @@ function current(row, version, resource) {
         throw new HttpError(409, 'STALE_VERSION', 'Otro cambio se guardó antes. Recarga el registro y vuelve a editar.');
     }
     return row;
+}
+
+export async function createProductInTransaction(repository, client, input, { initialStock = 0, actorId, reason } = {}) {
+    if (!await repository.getCategory(input.categoriaId)) {
+        throw new HttpError(400, 'CATEGORY_NOT_FOUND', 'La categoría seleccionada no existe.');
+    }
+    if (await repository.reserveSku(input.sku)) {
+        throw new HttpError(409, 'SKU_CONFLICT', 'Ya existe un producto con ese SKU.');
+    }
+    const inserted = await repository.createProduct(input);
+    if (!inserted) throw new HttpError(503, 'ADMIN_UNAVAILABLE', 'Estado de creación no disponible.');
+    let product = await repository.getProduct(inserted.id_producto);
+    if (initialStock > 0) {
+        await recordInventoryMovementInTransaction(client, product.id_producto, actorId, {
+            tipo: 'ENTRADA', cantidad: initialStock, motivo: reason, version: product.version,
+        });
+    } else {
+        await createInventoryRepository(client).reconcileAlert(product.id_producto, product.stock, product.stock_minimo);
+    }
+    product = await repository.getProduct(product.id_producto);
+    return product;
 }
 
 export function createAdminService(database, makeRepository, images) {
@@ -65,11 +87,7 @@ export function createAdminService(database, makeRepository, images) {
         },
         createProduct(input) {
             return transaction(async (repository, client) => {
-                await checkProductFields(repository, input);
-                const inserted = await repository.createProduct(input);
-                if (!inserted) throw new HttpError(503, 'ADMIN_UNAVAILABLE', 'Estado de creación no disponible.');
-                const product = await repository.getProduct(inserted.id_producto);
-                await createInventoryRepository(client).reconcileAlert(product.id_producto, product.stock, product.stock_minimo);
+                const product = await createProductInTransaction(repository, client, input);
                 return detail(product);
             });
         },

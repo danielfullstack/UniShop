@@ -8,6 +8,7 @@ import { can } from "./modules.js";
 import AdminRelations from "./AdminRelations.jsx";
 import ProductForm from "./ProductForm.jsx";
 import AdminImages from "./AdminImages.jsx";
+import ProductImport from "./ProductImport.jsx";
 
 const stateNames = { EN_EDICION: "En edición", ACTIVO: "Activo", INACTIVO: "Inactivo" };
 const defaultFilters = { q: "", categoria: "", estado: "", disponibilidad: "", orden: "recientes" };
@@ -17,6 +18,7 @@ export default function AdminProducts() {
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState(null);
+  const [showImport,setShowImport]=useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -115,8 +117,14 @@ export default function AdminProducts() {
     <section className="manage-card">
       <div className="manage-title">
         <div><h1>Productos</h1><p>{meta ? `${meta.total} productos` : "Catálogo administrativo"}</p></div>
-        {rights.create && <button type="button" className="manage-primary" disabled={saving || !categories.length} onClick={() => open()}>Nuevo producto</button>}
+        {rights.create && <div className="manage-product-actions">
+          <button type="button" disabled={saving||showImport} onClick={()=>{setShowImport(false);void open();}}>Nuevo producto</button>
+          <button type="button" className="manage-primary" disabled={saving||Boolean(editor)} onClick={()=>setShowImport((current)=>!current)}>
+            {showImport?"Importación abierta":"Importar Excel o CSV"}</button>
+        </div>}
       </div>
+      {showImport&&<ProductImport api={api} onAccessError={onAccessError} onClose={()=>setShowImport(false)}
+        onImported={(result)=>{query.refresh();setMessage(`${result.importados} productos quedaron en edición.`);}}/>}
       {message && <p role="status" className="manage-success">{message}</p>}
       {error && <p role="alert" className="manage-error">{error}</p>}
       {editor && (

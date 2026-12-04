@@ -17,6 +17,27 @@ function productNotFound() {
     return new HttpError(404, 'ADMIN_NOT_FOUND', 'Producto no encontrado.');
 }
 
+export async function recordInventoryMovementInTransaction(client, id, userId, input) {
+    const repo = createInventoryRepository(client);
+    const product = await repo.lockProduct(id);
+    if (!product) throw productNotFound();
+    if (product.version !== input.version) {
+        throw new HttpError(409, 'STALE_INVENTORY', 'El producto cambió. Consulta el historial antes de volver a registrar este movimiento.');
+    }
+    const stock = resultingStock[input.tipo](product.stock, input.cantidad);
+    if (stock < 0 || stock > maxStock) {
+        throw new HttpError(409, 'INVENTORY_RANGE', 'El stock resultante está fuera del rango permitido.');
+    }
+    if (stock === product.stock) {
+        throw new HttpError(409, 'INVENTORY_UNCHANGED', 'El conteo coincide con el stock actual.');
+    }
+    const type = input.tipo === 'ENTRADA' ? 'REPOSICION' : 'AJUSTE';
+    const recorded = await repo.insertMovement(id, userId, type, product.stock, stock, input.motivo);
+    const { version } = await repo.setStock(id, stock);
+    await repo.reconcileAlert(id, stock, product.stock_minimo);
+    return { ...recorded, version };
+}
+
 export function createInventoryService(pool) {
     const repository = createInventoryRepository(pool);
     return {
@@ -28,27 +49,7 @@ export function createInventoryService(pool) {
             if (!result.existe) throw productNotFound();
             return paginated(result, page);
         },
-        record(id, userId, input) {
-            return withTransaction(pool, async (client) => {
-                const repo = createInventoryRepository(client);
-                const product = await repo.lockProduct(id);
-                if (!product) throw productNotFound();
-                if (product.version !== input.version) {
-                    throw new HttpError(409, 'STALE_INVENTORY', 'El producto cambió. Consulta el historial antes de volver a registrar este movimiento.');
-                }
-                const stock = resultingStock[input.tipo](product.stock, input.cantidad);
-                if (stock < 0 || stock > maxStock) {
-                    throw new HttpError(409, 'INVENTORY_RANGE', 'El stock resultante está fuera del rango permitido.');
-                }
-                if (stock === product.stock) {
-                    throw new HttpError(409, 'INVENTORY_UNCHANGED', 'El conteo coincide con el stock actual.');
-                }
-                const type = input.tipo === 'ENTRADA' ? 'REPOSICION' : 'AJUSTE';
-                const recorded = await repo.insertMovement(id, userId, type, product.stock, stock, input.motivo);
-                const { version } = await repo.setStock(id, stock);
-                await repo.reconcileAlert(id, stock, product.stock_minimo);
-                return { ...recorded, version };
-            });
-        },
+        record:(id, userId, input)=>withTransaction(pool,
+            (client)=>recordInventoryMovementInTransaction(client, id, userId, input)),
     };
 }
