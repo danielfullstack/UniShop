@@ -35,7 +35,7 @@ export default function Navbar() {
   const toggle = (type) => setOpenMenu(activeMenu === type ? null : { key: location.key, type });
   const close = () => setOpenMenu(null);
   const handleSearch = (term) => {
-    navigate(catalogLink({ q: term }));
+    void navigate(catalogLink({ q: term }));
     close();
   };
 

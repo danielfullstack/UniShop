@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import AuthLayout from "../components/AuthLayout";
+import { isAuthEmail } from "../services/isAuthEmail.js";
 import "./Auth.css";
 
 function PasswordReset() {
@@ -21,7 +22,7 @@ function PasswordReset() {
       setError("El correo electrónico es obligatorio.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (!isAuthEmail(normalizedEmail)) {
       setError("Ingresa un correo electrónico válido.");
       return;
     }

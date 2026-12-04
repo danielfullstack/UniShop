@@ -252,8 +252,8 @@ export default function AdminCms() {
               <button type="button" disabled={busy || index === 0} aria-label={`Subir ${item.titulo}`} onClick={() => order(index,-1)}>↑</button>
               <button type="button" disabled={busy || index === items.length - 1} aria-label={`Bajar ${item.titulo}`} onClick={() => order(index,1)}>↓</button>
               <button type="button" disabled={busy} onClick={() => {
-                if (window.confirm("¿Desvincular este banner del borrador? Las imágenes se conservarán.")) {
-                  !conflict && perform(() => api.cmsRemove(draft.id,draft.version,item.id),refreshDraft,"Banner desvinculado.");
+                if (!conflict && window.confirm("¿Desvincular este banner del borrador? Las imágenes se conservarán.")) {
+                  void perform(() => api.cmsRemove(draft.id,draft.version,item.id),refreshDraft,"Banner desvinculado.");
                 }
               }}>Retirar</button>
             </div>

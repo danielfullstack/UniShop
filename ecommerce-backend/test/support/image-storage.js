@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
 import { HttpError } from '../../src/shared/httpError.js';
 
@@ -13,12 +13,11 @@ export function simulatedImages(bucket = 'demo-unishop-auth.appspot.com') {
     const removed = [];
     return {
         bucket, objects, fault, removed,
-        async put(key, bytes, { type, md5Hash, metadata }) {
+        async put(key, bytes, { type, metadata }) {
             if (fault.put) throw unavailable();
             if (objects.has(key)) return null;
-            if (createHash('md5').update(bytes).digest('base64') !== md5Hash) throw new Error('Hash inválido en fixture');
             const data = { name: key, bucket, generation: (++sequence).toString(), size: String(bytes.length),
-                contentType: type, md5Hash, metadata, timeCreated: new Date().toISOString() };
+                contentType: type, metadata, timeCreated: new Date().toISOString() };
             objects.set(key, { bytes, data });
             if (fault.afterPut) throw unavailable();
             return data;

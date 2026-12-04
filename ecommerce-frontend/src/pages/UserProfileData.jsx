@@ -48,7 +48,7 @@ export default function UserProfileData() {
       {input('nombreEntrega','Nombre de quien recibe',{maxLength:150,autoComplete:'shipping name'})}
       {input('direccion','Dirección',{maxLength:400,autoComplete:'street-address'})}
       {input('ciudad','Ciudad',{maxLength:100,autoComplete:'address-level2'})}
-      <div className="account-form-actions"><button className="store-button" disabled={saving}>
+      <div className="account-form-actions"><button type="submit" className="store-button" disabled={saving}>
         {saving?'Guardando…':'Guardar cambios'}</button>
         {feedback&&<p role={feedback.error?'alert':'status'} className={feedback.error?'account-feedback account-feedback--error':'account-feedback'}>
           {feedback.message}<button type="button" aria-label="Cerrar aviso" onClick={()=>setFeedback(null)}>×</button>

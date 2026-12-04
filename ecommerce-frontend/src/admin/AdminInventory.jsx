@@ -93,7 +93,7 @@ function ProductInventory({ product, api, onAccessError, onChange,writable }) {
       </fieldset>
       <p>Stock actual: {stock}. Stock resultante: {validQuantity ? nextStock : "—"}.</p>
       {validQuantity && nextStock < 0 && <p>La salida supera el stock disponible.</p>}
-      <button className="manage-primary" disabled={!canSubmit}>{saving ? "Registrando…" : "Registrar movimiento"}</button>
+      <button type="submit" className="manage-primary" disabled={!canSubmit}>{saving ? "Registrando…" : "Registrar movimiento"}</button>
       {error && <p className="manage-error" role="alert">{error}</p>}
       {blocked && <p>Revisa el historial. Vuelve a seleccionar el producto en la tabla para obtener su versión actual.</p>}
       {message && <p className="manage-success" role="status">{message}</p>}

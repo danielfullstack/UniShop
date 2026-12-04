@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { HttpError } from '../../shared/httpError.js';
 
-export const name = z.string().trim().min(1).max(150).regex(/^[^\u0000]+$/u);
-export const email = z.string().trim().toLowerCase().max(255).regex(/^[^\s@\u0000]+@[^\s@\u0000]+$/u);
-const phone = z.string().trim().min(1).max(15).regex(/^[^\u0000]+$/u).nullable();
+const withoutNul = (value) => !value.includes(String.fromCodePoint(0));
+export const name = z.string().trim().min(1).max(150).refine(withoutNul);
+export const email = z.string().trim().toLowerCase().max(255).regex(/^[^\s@]+@[^\s@]+$/u).refine(withoutNul);
+const phone = z.string().trim().min(1).max(15).refine(withoutNul).nullable();
 const syncSchema = z.strictObject({ nombre_completo: name.optional() });
 const patchSchema = z.strictObject({
     nombre_completo: name.optional(),

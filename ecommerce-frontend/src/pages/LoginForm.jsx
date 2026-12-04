@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import AuthRecovery from "../components/AuthRecovery";
 import { profileErrorMessage } from "../services/api/profile.js";
+import { isAuthEmail } from "../services/isAuthEmail.js";
 import AuthLayout from "../components/AuthLayout";
 import PasswordInput from "../components/PasswordInput";
 import "./Auth.css";
@@ -23,14 +24,14 @@ function LoginForm({ mode = "login", audience = "user" }) {
     if (!user) return;
     const from = location.state?.from;
     const safeFrom = typeof from === "string" && /^\/(?![/\\])/.test(from) && !from.includes("\\") ? from : null;
-    navigate(safeFrom || (isAdminLogin || isAdmin ? "/admin" : "/"), { replace: true });
+    void navigate(safeFrom || (isAdminLogin || isAdmin ? "/admin" : "/"), { replace: true });
   }, [user, isAdmin, isAdminLogin, location.state, navigate]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
     const normalizedEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (!isAuthEmail(normalizedEmail)) {
       setError("Ingresa un correo electrónico válido.");
       return;
     }

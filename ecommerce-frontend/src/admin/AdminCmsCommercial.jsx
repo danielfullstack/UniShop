@@ -49,7 +49,7 @@ function CommercialPreview({ preview, api }) {
     };
     const jobs=ids.map((id)=>load(id,(signal)=>api.cmsImage(id,signal)));
     if (preview.identidad.logoId) jobs.push(load("logo",(signal)=>api.cmsLogo(preview.identidad.logoId,signal)));
-    Promise.allSettled(jobs).then((results)=>{
+    void Promise.allSettled(jobs).then((results)=>{
       if (!controller.signal.aborted) setMedia({preview,urls,failed:results.some((result)=>result.status==="rejected")});
     });
     return ()=>{controller.abort();for (const url of urls.values()) URL.revokeObjectURL(url);};
@@ -139,7 +139,7 @@ function LayoutForm({ api,onAccessError, initial, choices, logos, save, loadPrev
       </fieldset>)}
     </fieldset>
     <div className="manage-actions">
-      <button className="manage-primary" disabled={busy}>Guardar configuración</button>
+      <button type="submit" className="manage-primary" disabled={busy}>Guardar configuración</button>
       <button type="button" disabled={busy} onClick={()=>loadPreview(setPreview)}>Vista previa de la configuración guardada</button>
     </div>
     {preview && <CommercialPreview preview={preview} api={api} />}
@@ -214,7 +214,7 @@ function TradeForm({ list, api, onAccessError, busy, save, clase, item }) {
         <option value="BORRADOR">Borrador</option><option value="HABILITADA">Habilitada</option>
         <option value="DESACTIVADA">Desactivada</option>
       </select></label>}
-      <button className="manage-primary" disabled={!selected.length}>{item ? "Guardar cambios" : "Crear borrador comercial"}</button>
+      <button type="submit" className="manage-primary" disabled={!selected.length}>{item ? "Guardar cambios" : "Crear borrador comercial"}</button>
     </fieldset>
   </form>;
 }

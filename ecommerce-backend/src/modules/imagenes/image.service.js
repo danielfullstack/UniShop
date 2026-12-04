@@ -1,4 +1,4 @@
-import { md5Base64, sha256 } from '../../shared/hash.js';
+import { sha256 } from '../../shared/hash.js';
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../shared/httpError.js';
 import { toGallery } from './image.adapter.js';
@@ -66,7 +66,7 @@ export function createImageService({
         if (await storage.stat(marker)) return;
         const bytes = Buffer.from('retirado');
         await storage.put(marker, bytes, {
-            type: 'application/octet-stream', md5Hash: md5Base64(bytes),
+            type: 'application/octet-stream',
             metadata: { retired: '1' },
         });
     }
@@ -84,15 +84,14 @@ export function createImageService({
     // Tras un COMMIT ambiguo se vuelve a verificar desde otra transacción.
     async function reap(id, key, generation, expectedHash) {
         try {
-            return await transaction(async (repository) => {
+            await transaction(async (repository) => {
                 const data = await trusted(key, generation);
-                if (!data || (expectedHash && data.metadata.requestHash !== expectedHash)) return false;
+                if (!data || (expectedHash && data.metadata.requestHash !== expectedHash)) return;
                 await repository.getProduct(id, true);
                 await repository.lockReferences();
-                if (referenced(await repository.references(), key, data.generation)) return false;
-                await storage.remove(key, data.generation);
-                return false;
+                if (!referenced(await repository.references(), key, data.generation)) await storage.remove(key, data.generation);
             });
+            return false;
         } catch {
             logger('error', 'gallery_cleanup_pending');
             return true;

@@ -2,9 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ApiError, createApiClient } from "../src/services/api/client.js";
 import { loadProfile } from "../src/services/api/profile.js";
+import { isAuthEmail } from "../src/services/isAuthEmail.js";
 
 const base = "http://127.0.0.1:3000/api/v1";
 const result = (body, status = 200) => Response.json(body, { status });
+
+test("normaliza las barras finales de la URL de la API sin cambiar el prefijo", async () => {
+  const request = createApiClient(base + "///", async (url) => {
+    assert.equal(url, base + "/auth/me");
+    return result({ data: "ok" });
+  });
+  assert.equal(await request("/auth/me"), "ok");
+});
+
+test("login y recuperación validan la misma forma de correo", () => {
+  for (const value of ["a@example.invalid", "a+test@shop.example.invalid"]) assert.equal(isAuthEmail(value), true);
+  for (const value of ["@example.invalid", "a@@example.invalid", "a@example", "a@.invalid", "a@example.", "a b@example.invalid"]) {
+    assert.equal(isAuthEmail(value), false);
+  }
+});
 
 test("uses a refreshed token once on expiration and never follows redirects", async () => {
   const attempts = [];

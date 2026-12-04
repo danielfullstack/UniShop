@@ -30,7 +30,8 @@ export function bannerStatus(item, now = Date.now()) {
 export function moveBanner(items, index, step) {
   const order = items.map(({ id }) => id);
   const target = index + step;
-  if (target < 0 || target >= order.length) return order;
-  [order[index], order[target]] = [order[target], order[index]];
+  if (target >= 0 && target < order.length) {
+    [order[index], order[target]] = [order[target], order[index]];
+  }
   return order;
 }

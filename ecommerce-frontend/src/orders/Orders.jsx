@@ -61,7 +61,7 @@ function FilterForm({payments,query,onApply}) {
           {(field==="estado"?allowed:Object.keys(methods)).map((value)=><option key={value} value={value}>{states[value]??methods[value]}</option>)}</select>
         :<input name={field} defaultValue={query.get(field)??""} type={field==="q"?"search":"date"} maxLength={80}/>}
     </label>)}
-    <button className="store-button">Aplicar filtros</button>
+    <button type="submit" className="store-button">Aplicar filtros</button>
     <button className="purchase-secondary" type="button" onClick={()=>onApply({})}>Limpiar filtros</button>
   </form>;
 }
@@ -77,7 +77,7 @@ function CustomerOrderFilters({query,onApply}) {
     <label>Estado<select name="estado" defaultValue={query.get("estado")??""}>
       <option value="">Todos los estados</option>{customerStates.map((value)=><option key={value} value={value}>{states[value]}</option>)}
     </select></label>
-    <button className="store-button">Buscar</button>
+    <button type="submit" className="store-button">Buscar</button>
     {(query.has("q")||query.has("estado"))&&<button type="button" className="purchase-secondary" onClick={()=>onApply({})}>Limpiar</button>}
   </form>;
 }
@@ -301,7 +301,7 @@ export function OrderDetail({admin=false}) {
                 <button type="button" className="purchase-secondary" disabled={busy} onClick={()=>setChangingMethod(false)}>
                   Usar {methods[method]}</button></>}
               <PaymentOutcomeCards value={result} onChange={setResult} disabled={busy} name={`payment-outcome-${order.id}`}/>
-              <button className="store-button" disabled={busy}>{busy?"Procesando…":paymentAction[method]??"Continuar al pago"}</button>
+              <button type="submit" className="store-button" disabled={busy}>{busy?"Procesando…":paymentAction[method]??"Continuar al pago"}</button>
               <p className="simulation-note">Entorno de demostración. No se realizará ningún cobro real.</p>
             </form>}
           </section>

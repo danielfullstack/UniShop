@@ -43,7 +43,7 @@ export default function Checkout() {
     try {
       const order = await sendOrder(apiUser,"/checkout/recuperar",{ clave:sessionStorage.getItem(recoverySlot) });
       sessionStorage.removeItem(recoverySlot);
-      navigate(`/pedidos/${order.id}`,{ replace:true });
+      await navigate(`/pedidos/${order.id}`,{ replace:true });
     } catch (failure) {
       setError(failure.status === 404
         ? "Aún no encontramos el pedido. Al confirmar de nuevo conservarás la misma clave de intento."
@@ -77,7 +77,7 @@ export default function Checkout() {
         setPendingAttempt(false);
         const selectedMethod=method||options.metodos[0];
         sessionStorage.setItem(paymentMethodStorageKey(apiUser.uid,order.id),selectedMethod);
-        navigate(`/pedidos/${order.id}`,{ replace: true,state: { method: selectedMethod } });
+        await navigate(`/pedidos/${order.id}`,{ replace: true,state: { method: selectedMethod } });
         void refresh();
       }
     } catch (failure) {
@@ -151,7 +151,7 @@ export default function Checkout() {
           <p>{cartLoading ? "Cargando el carrito…" : `${formatCartQuantity(cartCount)} en el carrito`}</p>
           {field("cupon","Cupón de descuento",{ maxLength:50,autoComplete:"off",placeholder:"Ingresa tu código" })}
         </>}
-        <button className="store-button" disabled={busy || !cartCount || !options.metodos.length || cartLoading}>
+        <button type="submit" className="store-button" disabled={busy || !cartCount || !options.metodos.length || cartLoading}>
           {busy ? "Procesando…" : quote ? "Continuar al pago" : "Revisar compra"}
         </button>
         <p className="simulation-note">Entorno de demostración. No se realizará ningún cobro real.</p>
