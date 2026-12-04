@@ -1,5 +1,7 @@
 # React + Vite
 
+> Guía vigente de configuración, importación y preparación de despliegue: [`docs/production/README.md`](../docs/production/README.md). Las notas de fases históricas más abajo se conservan como contexto; no cambies el origen de datos mediante `VITE_CATALOG_SOURCE`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
@@ -46,30 +48,17 @@ El frontend usa Firebase Authentication para iniciar sesión, registrar cuentas 
 
 6. Cierra sesión y comprueba que `/perfil` vuelve al acceso. Un cliente normal recibe la pantalla de acceso denegado en `/admin` y `/admin-fb`. Si detienes el backend, recarga una ruta protegida y comprueba que pide reintentar la confirmación antes de mostrar el perfil o el panel.
 
-Las direcciones de envío y el historial simulado continúan en el navegador. El nombre y el teléfono del perfil se guardan en PostgreSQL. El catálogo sigue usando Firestore.
+El perfil, catálogo, carrito, favoritos, checkout, pedidos y recomendaciones usan la API y PostgreSQL. Firebase Authentication mantiene la sesión; Firestore no se importa desde el código activo.
 
 ### Panel administrativo unificado
 
-Entra en `/admin` con una cuenta cuyo rol activo sea `ADMINISTRADOR` en PostgreSQL. Productos y Categorías consultan y guardan mediante Express. `/admin-fb` redirige al mismo panel. El administrador puede abrir fichas en desarrollo sin habilitar el catálogo experimental. Para este entorno, limita la comprobación a la lectura de `unishop_dev` y usa una base aislada para probar guardados.
+Entra en `/admin` con una cuenta activa cuyo rol sea `ADMINISTRADOR` en PostgreSQL. El panel consulta Express y `/admin-fb` redirige al mismo panel. Las escrituras que afecten pedidos, pagos o inventario se prueban únicamente en bases descartables.
 
-Las reglas de Firebase siguen protegiendo el checkout y los demás flujos legados que aún usan Firestore o Storage. Un despliegue anterior de la aplicación conserva sus rutas antiguas, sujeto a las reglas vigentes.
+La galería de imágenes usa Express y el Adapter de Firebase Storage. El cliente no accede directamente al bucket.
 
-## Catálogo PostgreSQL experimental
+## Catálogo y API actuales
 
-Inicia Express con su configuración habitual. Comprueba el catálogo público en `http://127.0.0.1:3000/api/v1/productos`. Si el destino es `unishop_dev`, verás los productos de prueba ya publicados en esa base. El modo experimental no requiere la propuesta 003.
-
-Desde esta carpeta, inicia Vite con la configuración explícita:
-
-```sh
-VITE_CATALOG_SOURCE=postgres VITE_API_URL=http://127.0.0.1:3000/api/v1 \
-  npm run dev -- --host localhost --strictPort
-```
-
-Abre `http://localhost:5173/productos`. Prueba la búsqueda por nombre, marca o SKU, los filtros, el orden, la paginación y una tarjeta con galería. En este modo, las rutas de carrito, favoritos y checkout quedan bloqueadas. El panel administrativo se mantiene disponible para el rol autorizado. Si la API falla, se muestra el error y la aplicación no mezcla resultados de Firestore. Al retirar `VITE_CATALOG_SOURCE=postgres` y reiniciar Vite vuelves al modo habitual. Las compilaciones de producción conservan Firestore.
-
-Los IDs de Firestore todavía aparecen en el repositorio legado, tarjetas y modal, favoritos por cuenta, carritos locales, referencias del checkout y artículos de pedidos históricos. Las claves de React pueden usar cualquiera de las dos fuentes durante una vista, pero los datos persistidos y las escrituras requieren una correspondencia explícita. El modo experimental separa sus filtros y mantiene intactos los datos del modo habitual.
-
-Si salud responde 200 y `/api/v1/productos` devuelve 404 con `NOT_FOUND`, reinicia Express desde `ecommerce-backend`. El proceso debe cargar las rutas del catálogo antes de recargar la página.
+Inicia Express y Vite con los pasos de autenticación anteriores. `/catalogo` consulta productos y filtros en el backend; la ficha y los medios gestionados también se sirven desde Express. El carrito, el checkout simulado y el historial de pedidos comparten PostgreSQL como fuente. El navegador no descarga el catálogo completo para filtrar y no usa Firestore como fallback comercial.
 
 ## Inicio comercial 4D.1 y 4D.2
 
@@ -97,7 +86,7 @@ Rutas administrativas propuestas bajo `/api/v1/admin/inicio` para leer borradore
 
 Ejecuta `npm run lint`, `npm run build` y `node --test test/*.test.mjs`. Para la revisión visual configura `VITE_API_URL` con un backend aislado, una cuenta en Auth Emulator y un catálogo sintético con productos activos, reservados, con stock y agotados. Prueba las rutas comerciales en Chromium a 320, 360, 390, 768, 1024, 1440 y 1920 px. Comprueba controles de carrusel con teclado y movimiento reducido, menú de categorías, búsqueda, precios, imágenes, sesión y ausencia de desplazamiento horizontal del documento.
 
-La línea base de 4C fue de 909,81 kB minificados y 277,46 kB gzip en el bloque de entrada. El build de 4D.2 produjo 886,75 kB minificados y 272,85 kB gzip en ese bloque. En esta fase se cargan bajo demanda el listado y la ficha comercial, Checkout y las pantallas administrativas de productos, categorías e inventario. El carrusel reserva su espacio y prioriza la primera foto con una variante más ligera para móvil. Los demás medios se cargan de forma diferida. La división de Firestore, Analytics y Storage de Firebase Auth queda para la optimización general de 4D.6.
+Las mediciones de 4C/4D que siguen son líneas base históricas, no el resultado de la auditoría de esta fase. Las rutas comerciales y administrativas se cargan bajo demanda donde están configuradas. El código activo no contiene imports Firestore; Analytics se importa de forma diferida en producción.
 
 ## Catálogo y detalle 4D.3
 
@@ -122,8 +111,8 @@ El selector de productos consulta páginas de ocho resultados con búsqueda y fi
 
 ### Rendimiento y seguridad
 
-La línea base del cierre comercial fue 895,23 kB de JavaScript minificado y 275,44 kB gzip en el bloque principal. Las rutas administrativas y heredadas se cargan bajo demanda. Firebase Authentication sigue en el arranque y Firestore se carga al entrar a las rutas heredadas. Analytics se carga después de la ventana de arranque. Firebase Storage se conserva para el código heredado y la galería actual mantiene su flujo mediante Express.
+La línea base del cierre comercial fue 895,23 kB de JavaScript minificado y 275,44 kB gzip en el bloque principal; corresponde a una medición anterior. Las rutas administrativas se cargan bajo demanda; Firebase Authentication permanece en el arranque y Analytics se difiere. El paquete Firebase aún incluye Firestore de manera transitiva aunque no haya código activo que lo importe.
 
 En cinco cargas en frío por versión, Chromium simuló 150 ms de latencia, 200 kB/s de bajada y CPU a 4× de ralentización. Con la misma portada de respaldo y respuestas API controladas, la mediana de JavaScript transferido hasta decodificar la primera imagen pasó de 275,44 a 127,28 kB. El primer pintado de contenido pasó de 2,12 a 1,24 s y la primera imagen decodificada de 2,61 a 1,77 s. Son mediciones locales bajo condiciones controladas.
 
-Firebase 12.19.0 depende de Firestore 4.17.2, que pide gRPC `~1.9.0`. npm agrupaba los avisos [GHSA-m9gg-hp2v-232j](https://github.com/grpc/grpc-node/security/advisories/GHSA-m9gg-hp2v-232j) y [GHSA-f596-whhp-79r4](https://github.com/grpc/grpc-node/security/advisories/GHSA-f596-whhp-79r4) en cuatro entradas de la cadena. El override se limita a Firestore y fija gRPC 1.14.7. La versión fijada queda fuera del rango declarado por Firebase. El SDK pasó escritura, suscripción, lectura, actualización y borrado de datos sintéticos en Firestore Emulator. Revisa el override cuando Firebase amplíe su rango. La retirada de Firestore queda ligada a la migración de carrito, favoritos y checkout.
+El override gRPC descrito aquí y los resultados de auditoría son un registro histórico. Vuelve a ejecutar `npm audit` en el lockfile actual antes de decidir si se mantiene. No se retiró el paquete Firebase porque debe validarse la compatibilidad de Auth, Analytics y los módulos de almacenamiento antes de reemplazar el paquete mantenedor.

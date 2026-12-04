@@ -1,0 +1,30 @@
+flowchart LR
+  customer((Cliente))
+  admin((Administrador único))
+  visitor((Visitante))
+  use1([Consultar catálogo y productos])
+  use2([Autenticar con Firebase])
+  use3([Gestionar carrito y favoritos])
+  use4([Cotizar y crear pedido simulado])
+  use5([Pagar con método simulado])
+  use6([Consultar pedidos y notificaciones])
+  use7([Administrar productos e inventario])
+  use8([Gestionar CMS, campañas y cupones])
+  use9([Consultar dashboard e informes])
+  use10([Gestionar clientes])
+  use11([Importar productos con vista previa])
+  visitor --> use1
+  visitor --> use2
+  customer --> use1
+  customer --> use3
+  customer --> use4
+  customer --> use5
+  customer --> use6
+  admin --> use7
+  admin --> use8
+  admin --> use9
+  admin --> use10
+  admin --> use11
+  use4 -. «include» .-> use2
+  use5 -. «include» .-> use4
+```

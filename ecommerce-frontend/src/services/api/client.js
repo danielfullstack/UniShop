@@ -16,7 +16,9 @@ function endpointFor(baseUrl, path, query) {
         base.username || base.password || base.search || base.hash || !/^\/[a-z0-9/-]+$/i.test(path)) {
       throw new Error("Invalid API URL");
     }
-    const endpoint = new URL(base.href.replace(/\/+$/, "") + path);
+    let end = base.pathname.length;
+    while (end > 0 && base.pathname[end - 1] === "/") end--;
+    const endpoint = new URL(base.origin + base.pathname.slice(0, end) + path);
     if (query) endpoint.search = query.toString();
     return endpoint.href;
   } catch {

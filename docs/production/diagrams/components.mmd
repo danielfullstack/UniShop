@@ -1,0 +1,27 @@
+flowchart TB
+  subgraph Frontend[Frontend React]
+    App[Router / AuthContext]
+    Store[Catálogo / carrito / checkout]
+    Admin[Administración]
+    ApiClient[Cliente HTTP]
+    App --> Store
+    App --> Admin
+    Store --> ApiClient
+    Admin --> ApiClient
+  end
+  subgraph Backend[Backend Express]
+    Middleware[Auth / rol / errores]
+    Routes[Rutas + controladores]
+    Services[Servicios de dominio]
+    Repositories[Repositories PostgreSQL]
+    Integrations[Adapters Firebase]
+    Middleware --> Routes --> Services --> Repositories
+    Services --> Integrations
+  end
+  PG[(PostgreSQL public + cms)]
+  FirebaseAuth[Firebase Authentication]
+  FirebaseStorage[Firebase Storage]
+  ApiClient -->|REST| Middleware
+  Repositories --> PG
+  Integrations --> FirebaseAuth
+  Integrations --> FirebaseStorage

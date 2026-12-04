@@ -15,7 +15,7 @@ const origin = z.string().refine((value) => {
 
 const environment = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    HOST: z.string().min(1).default('127.0.0.1'),
+    HOST: z.string().min(1).optional(),
     PORT: port.prefault('3000'),
     CORS_ORIGIN: origin.default('http://localhost:5173'),
     DB_POOL_MAX: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(20)).prefault('5'),
@@ -138,7 +138,8 @@ export function readConfig(source = process.env) {
         throw new ConfigurationError('Storage requiere bucket, clave de validación y proyecto Firebase real. Las pruebas inyectan un adaptador aislado.');
     }
     return {
-        host: env.HOST, port: env.PORT, corsOrigin: env.CORS_ORIGIN, db: { ...db, max: env.DB_POOL_MAX },
+        host: env.HOST ?? (env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
+        port: env.PORT, corsOrigin: env.CORS_ORIGIN, db: { ...db, max: env.DB_POOL_MAX },
         firebase: { projectId, emulatorHost },
         checkout: { enabled: env.CHECKOUT_SIMULATION_ENABLED === 'true', deliveryFee: env.CHECKOUT_SIMULATION_DELIVERY_FEE },
         cmsCommercialEnabled: env.CMS_COMMERCIAL_ENABLED === 'true',

@@ -1,0 +1,14 @@
+flowchart LR
+  U[Cliente / Administrador] --> WEB[React 19 + Vite<br/>Netlify futuro]
+  WEB -->|HTTPS / JSON + Firebase ID token| API[Express 5<br/>Node.js 22]
+  WEB -->|SDK cliente| AUTH[Firebase Authentication]
+  API --> AUTH
+  API --> PG[(PostgreSQL<br/>unishop_dev local / Neon futuro)]
+  API -->|Adapter de identidad| FA[Firebase Admin / ADC]
+  API -->|Adapter de imágenes| FS[Firebase Storage]
+  API --> AUTHZ[Middleware<br/>token + cuenta activa + rol PostgreSQL]
+  AUTHZ --> MOD[Servicios de dominio<br/>catálogo · CMS · compra · pedidos<br/>inventario · clientes · informes]
+  MOD --> REPO[Repositories SQL parametrizados]
+  REPO --> PG
+  API --> HEALTH[Health / readiness]
+```

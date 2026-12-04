@@ -10,6 +10,7 @@ test('valida los valores locales y exige la contraseña', () => {
     assert.equal(config.db.database, 'unishop_dev');
     assert.equal(config.db.user, 'unishop_dev_app');
     assert.equal(config.db.ssl, false);
+    assert.equal(config.host, '127.0.0.1');
     assert.throws(() => readConfig({}), ConfigurationError);
     assert.throws(() => readConfig({ PORT: '0', DB_PASSWORD: 'solo-prueba' }), /PORT/);
     assert.throws(() => readConfig({ CORS_ORIGIN: 'https://demo.invalid/otro' }), /CORS_ORIGIN/);
@@ -35,6 +36,11 @@ test('traduce la URL del pooler de Neon a opciones pg con TLS verificado', () =>
         database: 'neondb', ssl: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
         enableChannelBinding: true, max: 4,
     });
+    assert.equal(readConfig({
+        NODE_ENV: 'production', FIREBASE_PROJECT_ID: 'unishop-production',
+        CORS_ORIGIN: 'https://tienda.example.invalid',
+        DATABASE_URL: 'postgresql://app:clave@ep-demo-pooler.example.invalid/neondb?sslmode=require',
+    }).host, '0.0.0.0');
 });
 
 test('rechaza TLS desactivado fuera del equipo y omite secretos en errores', () => {

@@ -37,4 +37,4 @@ La retención es indefinida mientras exista el carrito. Vaciarlo elimina sus lí
 
 ## Transición heredada
 
-La aplicación deja de montar los proveedores heredados de carrito, favoritos y productos. `/productos` redirige al catálogo PostgreSQL. `/checkout` ya no ejecuta la confirmación heredada. El código heredado se conserva como referencia para la transición; identificadores anteriores de Firestore o almacenamiento antiguo no se importan. Firebase Authentication y Storage siguen en uso. El paquete Firebase todavía incluye Firestore como dependencia, por lo que se conserva el override de gRPC aunque Firestore quede fuera del bundle de estas rutas.
+El frontend utiliza el catálogo y las operaciones de carrito, favoritos y checkout de PostgreSQL. No hay imports activos de Firestore en el código fuente, aunque el paquete Firebase aún instala Firestore y gRPC como dependencias transitivas. Los pagos Stripe, PayPal y Yape son demostraciones; no se envían cobros a procesadores externos.

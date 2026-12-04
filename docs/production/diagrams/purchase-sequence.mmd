@@ -1,0 +1,29 @@
+sequenceDiagram
+  actor C as Cliente
+  participant UI as React Checkout
+  participant API as Express API
+  participant Auth as Firebase Auth verifier
+  participant S as OrderService
+  participant DB as PostgreSQL
+  C->>UI: Confirmar entrega, cupón y método simulado
+  UI->>API: POST /pedidos/cotizar + Bearer ID token
+  API->>Auth: Validar firma, expiración y revocación
+  API->>DB: Resolver usuario activo/rol y cotizar productos/precio/cupón
+  DB-->>API: Precio, stock y tarifa calculados
+  API-->>UI: Cotización con importe exacto
+  UI->>API: POST /pedidos con clave idempotente y huella
+  API->>S: Crear pedido
+  S->>DB: BEGIN; bloquear cuenta/carrito; verificar huella; insertar pedido/detalle/historial/notificación
+  DB-->>S: Pedido creado
+  S->>DB: COMMIT
+  API-->>UI: Pedido pendiente de pago simulado
+  UI->>API: POST /pedidos/:id/pagos (Stripe/PayPal/Yape simulado)
+  API->>S: Ejecutar resultado simulado
+  S->>DB: BEGIN; bloquear pedido/productos; registrar intento
+  alt Aprobado
+    S->>DB: Registrar movimientos, descontar stock una vez, alertas, historial/notificación y carrito
+  else Rechazado
+    S->>DB: Registrar rechazo; mantener inventario y carrito
+  end
+  S->>DB: COMMIT
+  API-->>UI: Resultado claramente identificado como simulación

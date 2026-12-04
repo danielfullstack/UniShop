@@ -1,0 +1,241 @@
+erDiagram
+  ROLES {
+    int id_rol PK
+  }
+  USUARIOS {
+    int id_usuario PK
+    int id_rol FK
+  }
+  CATEGORIAS {
+    int id_categoria PK
+  }
+  ESTADOS_PRODUCTO {
+    int id_estado_producto PK
+  }
+  PRODUCTOS {
+    int id_producto PK
+    int id_categoria FK
+    int id_estado_producto FK
+  }
+  ESTADOS_PEDIDO {
+    int id_estado_pedido PK
+  }
+  TIPOS_ENTREGA {
+    int id_tipo_entrega PK
+  }
+  PEDIDOS {
+    int id_pedido PK
+    int id_usuario FK
+    int id_estado_pedido FK
+    int id_tipo_entrega FK
+    string codigo_cupon FK
+  }
+  PEDIDO_DETALLE {
+    int id_pedido FK
+    int id_producto FK
+  }
+  ESTADOS_PAGO {
+    int id_estado_pago PK
+  }
+  METODOS_PAGO {
+    int id_metodo_pago PK
+  }
+  PAGOS {
+    int id_pago PK
+    int id_pedido FK
+    int id_estado_pago FK
+    int id_metodo_pago FK
+  }
+  CUPONES {
+    string codigo PK
+  }
+  MOVIMIENTOS_INVENTARIO {
+    int id_movimiento PK
+    int id_producto FK
+    int id_usuario FK
+    int id_pedido FK
+  }
+  ALERTAS_STOCK {
+    int id_alerta PK
+    int id_producto FK
+  }
+  IMAGENES_PRODUCTO {
+    int id_imagen PK
+    int id_producto FK
+  }
+  CARRITO {
+    int id_carrito PK
+    int id_usuario FK
+  }
+  CARRITO_DETALLE {
+    int id_carrito FK
+    int id_producto FK
+  }
+  FAVORITOS {
+    int id_favorito PK
+    int id_usuario FK
+    int id_producto FK
+  }
+  HISTORIAL_CONSULTAS {
+    int id_consulta PK
+    int id_usuario FK
+    int id_producto FK
+  }
+  HISTORIAL_ESTADOS_PEDIDO {
+    int id_historial PK
+    int id_pedido FK
+    int id_usuario_responsable FK
+    int id_estado_anterior FK
+    int id_estado_nuevo FK
+  }
+  TIPOS_NOTIFICACION {
+    int id_tipo_notificacion PK
+  }
+  NOTIFICACIONES {
+    int id_notificacion PK
+    int id_usuario FK
+    int id_tipo_notificacion FK
+    int id_pedido FK
+    int id_alerta FK
+  }
+  TIPOS_RELACION_PRODUCTO {
+    int id_tipo_relacion PK
+  }
+  PRODUCTOS_RELACIONADOS {
+    int id_producto FK
+    int id_producto_relacionado FK
+    int id_tipo_relacion FK
+  }
+  CMS_PORTADAS {
+    smallint id PK
+    bigint revision_publica_id FK
+  }
+  CMS_RECURSOS {
+    bigint id PK
+    int creado_por FK
+  }
+  CMS_REVISIONES {
+    bigint id PK
+    smallint portada_id FK
+    bigint base_publica_id FK
+    bigint origen_id FK
+    bigint logo_id FK
+    int creado_por FK
+    int sellado_por FK
+  }
+  CMS_SECCIONES {
+    bigint id PK
+    bigint revision_id FK
+  }
+  CMS_BANNERS {
+    bigint id PK
+    bigint seccion_id FK
+    bigint recurso_escritorio_id FK
+    bigint recurso_movil_id FK
+    bigint campana_id FK
+  }
+  CMS_SECCION_PRODUCTOS {
+    bigint seccion_id FK
+    int producto_id FK
+  }
+  CMS_SECCION_CATEGORIAS {
+    bigint seccion_id FK
+    int categoria_id FK
+  }
+  CMS_SECCION_MARCAS {
+    bigint seccion_id FK
+  }
+  CMS_ENLACES_FOOTER {
+    bigint id PK
+    bigint revision_id FK
+  }
+  CMS_CAMPANAS {
+    bigint id PK
+    int creado_por FK
+    int actualizado_por FK
+  }
+  CMS_CAMPANA_PRODUCTOS {
+    bigint campana_id FK
+    int producto_id FK
+  }
+  CMS_PROMOCIONES {
+    bigint id PK
+    bigint campana_id FK
+    int creado_por FK
+    int actualizado_por FK
+  }
+  CMS_PROMOCION_PRODUCTOS {
+    bigint promocion_id FK
+    int producto_id FK
+  }
+  CMS_EVENTOS {
+    bigint id PK
+    int actor_id FK
+    bigint revision_id FK
+    bigint campana_id FK
+    bigint promocion_id FK
+    bigint recurso_id FK
+  }
+
+  ROLES ||--o{ USUARIOS : asigna
+  CATEGORIAS ||--o{ PRODUCTOS : clasifica
+  ESTADOS_PRODUCTO ||--o{ PRODUCTOS : estado
+  USUARIOS ||--o| CARRITO : posee
+  CARRITO ||--o{ CARRITO_DETALLE : contiene
+  PRODUCTOS ||--o{ CARRITO_DETALLE : agregado
+  USUARIOS ||--o{ FAVORITOS : guarda
+  PRODUCTOS ||--o{ FAVORITOS : favorito
+  USUARIOS ||--o{ HISTORIAL_CONSULTAS : consulta
+  PRODUCTOS ||--o{ HISTORIAL_CONSULTAS : visto
+  USUARIOS ||--o{ PEDIDOS : realiza
+  ESTADOS_PEDIDO ||--o{ PEDIDOS : estado
+  TIPOS_ENTREGA ||--o{ PEDIDOS : entrega
+  CUPONES o|--o{ PEDIDOS : aplica
+  PEDIDOS ||--|{ PEDIDO_DETALLE : incluye
+  PRODUCTOS ||--o{ PEDIDO_DETALLE : vendido
+  PEDIDOS ||--o{ PAGOS : recibe
+  ESTADOS_PAGO ||--o{ PAGOS : estado
+  METODOS_PAGO ||--o{ PAGOS : metodo
+  PRODUCTOS ||--o{ IMAGENES_PRODUCTO : imagen
+  PRODUCTOS ||--o{ MOVIMIENTOS_INVENTARIO : movimiento
+  USUARIOS ||--o{ MOVIMIENTOS_INVENTARIO : responsable
+  PEDIDOS o|--o{ MOVIMIENTOS_INVENTARIO : origen
+  PRODUCTOS ||--o{ ALERTAS_STOCK : alerta
+  USUARIOS ||--o{ NOTIFICACIONES : recibe
+  TIPOS_NOTIFICACION ||--o{ NOTIFICACIONES : tipo
+  PEDIDOS o|--o{ NOTIFICACIONES : relacionado
+  ALERTAS_STOCK o|--o{ NOTIFICACIONES : relacionado
+  PEDIDOS ||--o{ HISTORIAL_ESTADOS_PEDIDO : historial
+  USUARIOS ||--o{ HISTORIAL_ESTADOS_PEDIDO : actor
+  ESTADOS_PEDIDO ||--o{ HISTORIAL_ESTADOS_PEDIDO : anterior_o_nuevo
+  PRODUCTOS ||--o{ PRODUCTOS_RELACIONADOS : origen
+  PRODUCTOS ||--o{ PRODUCTOS_RELACIONADOS : destino
+  TIPOS_RELACION_PRODUCTO ||--o{ PRODUCTOS_RELACIONADOS : clasifica
+
+  USUARIOS ||--o{ CMS_RECURSOS : carga
+  CMS_PORTADAS ||--o{ CMS_REVISIONES : versiona
+  CMS_REVISIONES ||--o{ CMS_REVISIONES : base_o_origen
+  CMS_RECURSOS o|--o{ CMS_REVISIONES : logo
+  USUARIOS ||--o{ CMS_REVISIONES : crea_o_sella
+  CMS_REVISIONES ||--o{ CMS_SECCIONES : contiene
+  CMS_SECCIONES ||--o{ CMS_BANNERS : contiene
+  CMS_RECURSOS ||--o{ CMS_BANNERS : imagenes
+  CMS_CAMPANAS o|--o{ CMS_BANNERS : vincula
+  CMS_SECCIONES ||--o{ CMS_SECCION_PRODUCTOS : productos
+  PRODUCTOS o|--o{ CMS_SECCION_PRODUCTOS : seleccion
+  CMS_SECCIONES ||--o{ CMS_SECCION_CATEGORIAS : categorias
+  CATEGORIAS o|--o{ CMS_SECCION_CATEGORIAS : seleccion
+  CMS_SECCIONES ||--o{ CMS_SECCION_MARCAS : marcas
+  CMS_REVISIONES ||--o{ CMS_ENLACES_FOOTER : footer
+  USUARIOS ||--o{ CMS_CAMPANAS : crea_o_actualiza
+  CMS_CAMPANAS ||--o{ CMS_CAMPANA_PRODUCTOS : productos
+  PRODUCTOS o|--o{ CMS_CAMPANA_PRODUCTOS : seleccion
+  CMS_CAMPANAS o|--o{ CMS_PROMOCIONES : agrupa
+  USUARIOS ||--o{ CMS_PROMOCIONES : crea_o_actualiza
+  CMS_PROMOCIONES ||--o{ CMS_PROMOCION_PRODUCTOS : productos
+  PRODUCTOS o|--o{ CMS_PROMOCION_PRODUCTOS : seleccion
+  USUARIOS ||--o{ CMS_EVENTOS : actor
+  CMS_REVISIONES o|--o{ CMS_EVENTOS : evento
+  CMS_CAMPANAS o|--o{ CMS_EVENTOS : evento
+  CMS_PROMOCIONES o|--o{ CMS_EVENTOS : evento
+  CMS_RECURSOS o|--o{ CMS_EVENTOS : evento

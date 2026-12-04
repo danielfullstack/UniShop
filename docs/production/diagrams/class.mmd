@@ -1,0 +1,51 @@
+classDiagram
+  class AuthMiddleware {
+    +authenticate(token)
+    +resolveActiveUser(uid)
+    +requireRole(role)
+  }
+  class OrderRoutes
+  class OrderService {
+    +quote(user,input)
+    +create(user,input)
+    +pay(user,id,input)
+    +change(actor,id,state,admin)
+    +detail(user,id,admin)
+  }
+  class OrderRepository {
+    +create()
+    +find()
+    +savePayment()
+    +addHistory()
+    +notify()
+  }
+  class PurchaseRepository {
+    +readCart()
+    +quote()
+    +lockCart()
+    +putItems()
+  }
+  class InventoryRepository {
+    +lockProduct()
+    +insertMovement()
+    +setStock()
+    +reconcileAlert()
+  }
+  class FirebaseImageStorageAdapter {
+    +stat()
+    +put()
+    +read()
+    +remove()
+    +list()
+  }
+  class ProductImportService {
+    +preview(rows)
+    +import(rows,actorId)
+  }
+  OrderRoutes --> AuthMiddleware
+  OrderRoutes --> OrderService
+  OrderService --> OrderRepository
+  OrderService --> PurchaseRepository
+  OrderService --> InventoryRepository
+  ProductImportService --> InventoryRepository : records initial stock
+  FirebaseImageStorageAdapter ..> StoragePort
