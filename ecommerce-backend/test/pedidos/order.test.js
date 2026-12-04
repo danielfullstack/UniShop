@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 import pg from 'pg';
 import { createApp } from '../../src/app.js';
+import { readConfig } from '../../src/config/env.js';
 
 test('checkout PostgreSQL con runtime restringido y datos descartables', async (t) => {
     assert.equal(process.env.NODE_ENV,'test');
@@ -15,7 +16,12 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
         assert.equal(uri.pathname,'/unishop_cms_nueva_test');
     }
     const [owner,pool] = settings.map((connectionString) => new pg.Pool({ connectionString }));
-    const server = createApp({ database:pool, cmsCommercialEnabled:true, checkout:{ enabled:true,deliveryFee:'10.00' },
+    const { checkout } = readConfig({
+        NODE_ENV:'production', DATABASE_URL:settings[1], CORS_ORIGIN:'https://tienda.example.invalid',
+        FIREBASE_PROJECT_ID:'unishop-production', CHECKOUT_SIMULATION_ENABLED:'true',
+        CHECKOUT_PRODUCTION_DEMO_ENABLED:'true', CHECKOUT_SIMULATION_DELIVERY_FEE:'10.00',
+    });
+    const server = createApp({ database:pool, cmsCommercialEnabled:true, checkout,
         verifyToken: async (token) => ({ uid:`checkout-${token.split('.')[0]}` }), logger:() => {},
     }).listen(0,'127.0.0.1');
     await once(server,'listening');
@@ -49,7 +55,10 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
     const stock = async (id) => (await owner.query('SELECT stock FROM public.productos WHERE id_producto=$1',[id])).rows[0].stock;
     const attempt = (aprobado,metodo='STRIPE_SIMULADO') => ({ clave:randomUUID(),metodo,aprobado });
     assert.equal(await call('/checkout',{ user:null,status:401 }), 'AUTH_REQUIRED');
-    assert.equal((await call('/checkout')).tarifaDelivery,'10.00');
+    assert.deepEqual(await call('/checkout'), {
+        habilitado:true, delivery:true, tarifaDelivery:'10.00',
+        metodos:['STRIPE_SIMULADO','PAYPAL_SIMULADO','YAPE_SIMULADO'],
+    });
     assert.equal(await call('/notificaciones',{ user:null,status:401 }), 'AUTH_REQUIRED');
     assert.equal(await call('/checkout/cotizar',{ body:pickup,status:409 }), 'EMPTY_CART');
 
@@ -84,6 +93,7 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
         const body = input(await quote());
         const [order,repeated] = await Promise.all([call('/pedidos',{ body }),call('/pedidos',{ body })]);
         assert.equal(order.id,repeated.id);
+        assert.equal(order.simulado,true);
         assert.ok((await call('/notificaciones',{ user:'one' })).items.some((entry)=>entry.id_pedido===order.id));
         assert.equal((await call('/notificaciones',{ user:'two' })).items.length,0);
         assert.deepEqual(await call('/checkout/recuperar',{ body:{ clave:body.clave } }),{ id:order.id });
@@ -92,8 +102,18 @@ test('checkout PostgreSQL con runtime restringido y datos descartables', async (
         assert.equal(await call('/pedidos',{ body:{ ...body,nombre:'Distinto' },status:409 }),'ORDER_KEY_REUSED');
         assert.equal(await call(`/pedidos/${order.id}`,{ user:'two',status:404 }),'ORDER_NOT_FOUND');
         assert.equal(await call('/admin/pedidos',{ status:403 }),'FORBIDDEN');
+        assert.equal(await call('/admin/pagos',{ status:403 }),'FORBIDDEN');
+        assert.equal(await call(`/admin/pedidos/${order.id}/estado`,{
+            method:'PATCH',body:{ estado:'PAGADO' },status:403,
+        }),'FORBIDDEN');
+        assert.equal(await pay(order,attempt(true),'two',404),'ORDER_NOT_FOUND');
+        assert.equal(await pay(order,attempt(true,'STRIPE'),'one',400),'INVALID_CHECKOUT_INPUT');
+        assert.equal(await pay(order,{ ...attempt(true),datosBancarios:{} },'one',400),'INVALID_CHECKOUT_INPUT');
+        assert.equal((await call(`/pedidos/${order.id}`)).intentos.length,0);
         const rejected = attempt(false,'PAYPAL_SIMULADO');
-        assert.equal((await pay(order,rejected)).intentos[0].estado,'RECHAZADO');
+        const declined = await pay(order,rejected);
+        assert.equal(declined.intentos[0].estado,'RECHAZADO');
+        assert.equal(declined.estado,'PENDIENTE');
         assert.equal((await pay(order,rejected)).intentos.length,1);
         assert.equal(await pay(order,{ ...rejected,aprobado:true },'one',409),'PAYMENT_KEY_REUSED');
         assert.equal(await stock(a),10);

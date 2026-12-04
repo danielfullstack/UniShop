@@ -28,7 +28,9 @@ Render aún carecía de variables y archivos secretos cuando se verificó el pan
 | `IMAGE_STORAGE_BUCKET` | `unishop-7be49.firebasestorage.app` |
 | `IMAGE_STORAGE_ATTESTATION_KEY` | Secreto. Reutilizar la clave de atestación existente para que sigan validándose las imágenes migradas. |
 | `CMS_WEB_ENABLED`, `CMS_PUBLICATION_ENABLED`, `CMS_COMMERCIAL_ENABLED` | Configurar `true` para servir la portada publicada y el CMS comercial ya migrado, tras verificar el arranque con las credenciales de producción. |
-| `CHECKOUT_SIMULATION_ENABLED` | `false`. El backend rechaza `true` con `NODE_ENV=production`. |
+| `CHECKOUT_SIMULATION_ENABLED` | `false` por defecto. Usar `true` para la demostración universitaria. |
+| `CHECKOUT_PRODUCTION_DEMO_ENABLED` | `false` por defecto. Producción requiere `true` en ambas variables para abrir el checkout simulado. |
+| `CHECKOUT_SIMULATION_DELIVERY_FEE` | `10.00` para ofrecer delivery por S/ 10.00 en la demostración. Omitir para ofrecer solo recojo gratuito. |
 | `DB_POOL_MAX` | Opcional. Valor predeterminado: `5`. |
 
 El backend local conserva `unishop_dev` mediante su configuración privada `DB_*`. La configuración publicada no incluye las variables del entorno local. [Secretos en Render](https://render.com/docs/configure-environment-variables) · [TLS en Neon](https://neon.com/docs/connect/connect-securely)
@@ -40,7 +42,16 @@ En **Netlify**, añadir `VITE_API_URL=https://unishop-backend-1gx7.onrender.com/
 1. Subir `desarrollo/unishop-v2` al repositorio público de GitHub tras aprobar la publicación del historial de la rama. Revisar el PR hacia `main`. Un PR puede iniciar un Deploy Preview de Netlify.
 2. Completar los ajustes de Render y Netlify antes de integrar. Los cambios de configuración y los commits de `main` pueden iniciar una compilación de Render. Netlify conserva su bloqueo de publicación hasta que se seleccione la versión aprobada.
 3. Obtener aprobación para integrar a `main`. Tras el merge, comprobar `/api/v1/health/ready` del backend, el catálogo de los seis productos activos, la portada, las imágenes y el acceso administrativo con los roles existentes. Verificar el origen de CORS desde el dominio autorizado.
-4. Revisar el deploy de Netlify con la URL de API de producción, incluidos los enlaces directos a `/catalogo` y `/perfil`. Publicar ese deploy cuando el backend esté operativo. Validar el inicio de sesión y las lecturas. El checkout simulado sigue disponible solo en desarrollo.
+4. Revisar el deploy de Netlify con la URL de API de producción, incluidos los enlaces directos a `/catalogo` y `/perfil`. Publicar ese deploy cuando el backend esté operativo. Validar el inicio de sesión y las lecturas.
+
+## Demostración universitaria de compra
+
+1. Publicar la versión que admite `CHECKOUT_PRODUCTION_DEMO_ENABLED` después de aprobar el código. Mantener `NODE_ENV=production` en Render y la conexión existente a Neon. No se requieren migraciones, claves de pasarela ni variables nuevas en Netlify. Publicar el build del frontend para mostrar los avisos de simulación actualizados.
+2. En Render → unishop-backend → Environment, guardar `CHECKOUT_SIMULATION_ENABLED=true`, `CHECKOUT_PRODUCTION_DEMO_ENABLED=true` y, si se ofrece delivery, `CHECKOUT_SIMULATION_DELIVERY_FEE=10.00`. Desplegar con los valores guardados. Con solo una de las dos variables en `true`, el checkout permanece deshabilitado y el servidor puede arrancar.
+3. Comprobar por lectura `/api/v1/health/ready` y, con una sesión de cliente activa, `GET /api/v1/checkout`. Esperar `habilitado: true` y los métodos simulados activos. Reservar las pruebas de creación de pedidos y pagos para PostgreSQL descartable.
+4. Para cerrar la demostración, poner `CHECKOUT_PRODUCTION_DEMO_ENABLED=false` y volver a desplegar. Si se vuelve al código anterior, poner también `CHECKOUT_SIMULATION_ENABLED=false` antes del despliegue para evitar el bloqueo de arranque anterior. Los pedidos y su historial quedan disponibles para consulta.
+
+Stripe, PayPal y Yape identifican resultados simulados en UniShop. El flujo no se comunica con pasarelas ni acepta datos bancarios. Una compra de demostración confirmada por un cliente registra el pedido y el pago simulado en la base conectada. La aprobación descuenta existencias y queda reflejada en el inventario y los informes. Habilitar la demostración en el sitio público permite estas operaciones a cualquier cliente autenticado con una cuenta activa. [Configuración de variables en Render](https://render.com/docs/configure-environment-variables)
 
 ## Base de datos y alcance
 

@@ -46,4 +46,4 @@ El repositorio mantiene el SQL y las consultas agregadas. El servicio valida fil
 
 Paginación de 20 filas, exportación máxima de 2000 y tiempo máximo por consulta de 5 segundos. La primera validación usa un PostgreSQL descartable. Conviene medir con volumen representativo antes de diseñar índices. No se necesitan tablas, permisos extra ni migraciones para esta entrega.
 
-El checkout de desarrollo sigue desactivado. Si se autoriza más adelante, la variable `CHECKOUT_SIMULATION_ENABLED=true` se debe aplicar únicamente al proceso que apunta a `unishop_dev`. Aprobar un pago descuenta stock en la base conectada. Delivery requiere una tarifa de prueba explícita con dos decimales. Producción rechaza el modo simulado.
+El checkout está desactivado por defecto. El [procedimiento de checkout simulado](../pedidos/README.md) detalla la activación local y el modo explícito de demostración en producción. Las aprobaciones simuladas repercuten en stock e informes de la base conectada.

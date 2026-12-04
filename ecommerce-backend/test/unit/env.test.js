@@ -50,6 +50,33 @@ test('rechaza TLS desactivado fuera del equipo y omite secretos en errores', () 
         error instanceof ConfigurationError && /TLS/.test(error.message) && !error.message.includes('secreto-ficticio'));
 });
 
+test('el checkout de producción solo se habilita con los dos consentimientos explícitos', () => {
+    const production = {
+        NODE_ENV: 'production', FIREBASE_PROJECT_ID: 'unishop-production',
+        CORS_ORIGIN: 'https://tienda.example.invalid',
+        DATABASE_URL: 'postgres://app:prueba@db.example.invalid/demo?sslmode=verify-full',
+    };
+    for (const simulation of [undefined, 'false', 'true']) {
+        for (const demo of [undefined, 'false', 'true']) {
+            const config = readConfig({ ...production,
+                CHECKOUT_SIMULATION_ENABLED: simulation, CHECKOUT_PRODUCTION_DEMO_ENABLED: demo,
+            });
+            assert.equal(config.checkout.enabled, simulation === 'true' && demo === 'true');
+        }
+    }
+    assert.throws(() => readConfig({ ...production, CHECKOUT_PRODUCTION_DEMO_ENABLED: 'TRUE' }),
+        /CHECKOUT_PRODUCTION_DEMO_ENABLED/);
+});
+
+test('la demostración explícita de producción no cambia el control del checkout local', () => {
+    const local = { DB_PASSWORD: 'solo-prueba' };
+    assert.equal(readConfig(local).checkout.enabled, false);
+    assert.equal(readConfig({ ...local, CHECKOUT_PRODUCTION_DEMO_ENABLED: 'true' }).checkout.enabled, false);
+    assert.deepEqual(readConfig({ ...local, CHECKOUT_SIMULATION_ENABLED: 'true',
+        CHECKOUT_SIMULATION_DELIVERY_FEE: '10.00',
+    }).checkout, { enabled: true, deliveryFee: '10.00' });
+});
+
 test('reserva Firebase Auth Emulator para un proyecto demo local en pruebas', () => {
     const local = { DB_PASSWORD: 'solo-prueba', FIREBASE_PROJECT_ID: 'demo-unishop-auth' };
     const FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';

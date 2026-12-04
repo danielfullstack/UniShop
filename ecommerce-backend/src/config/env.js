@@ -23,6 +23,7 @@ const environment = z.object({
     FIREBASE_PROJECT_ID: z.string().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/).optional(),
     FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
     CHECKOUT_SIMULATION_ENABLED: z.enum(['true', 'false']).default('false'),
+    CHECKOUT_PRODUCTION_DEMO_ENABLED: z.enum(['true', 'false']).default('false'),
     CHECKOUT_SIMULATION_DELIVERY_FEE: z.string().regex(/^\d{1,6}\.\d{2}$/).optional(),
     CMS_COMMERCIAL_ENABLED: z.enum(['true', 'false']).default('false'),
     CMS_PUBLICATION_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -117,9 +118,8 @@ export function readConfig(source = process.env) {
     if (env.NODE_ENV === 'production' && !env.CORS_ORIGIN.startsWith('https://')) {
         throw new ConfigurationError('CORS_ORIGIN requiere HTTPS en producción.');
     }
-    if (env.NODE_ENV === 'production' && env.CHECKOUT_SIMULATION_ENABLED === 'true') {
-        throw new ConfigurationError('Checkout simulado solo permitido fuera de producción.');
-    }
+    const checkoutEnabled = env.CHECKOUT_SIMULATION_ENABLED === 'true' &&
+        (env.NODE_ENV !== 'production' || env.CHECKOUT_PRODUCTION_DEMO_ENABLED === 'true');
     const projectId = env.FIREBASE_PROJECT_ID;
     const emulatorHost = env.FIREBASE_AUTH_EMULATOR_HOST;
     if (env.NODE_ENV === 'production' && !projectId) {
@@ -141,7 +141,7 @@ export function readConfig(source = process.env) {
         host: env.HOST ?? (env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
         port: env.PORT, corsOrigin: env.CORS_ORIGIN, db: { ...db, max: env.DB_POOL_MAX },
         firebase: { projectId, emulatorHost },
-        checkout: { enabled: env.CHECKOUT_SIMULATION_ENABLED === 'true', deliveryFee: env.CHECKOUT_SIMULATION_DELIVERY_FEE },
+        checkout: { enabled: checkoutEnabled, deliveryFee: env.CHECKOUT_SIMULATION_DELIVERY_FEE },
         cmsCommercialEnabled: env.CMS_COMMERCIAL_ENABLED === 'true',
         cmsPublicationEnabled: env.CMS_PUBLICATION_ENABLED === 'true',
         cmsEnabled: env.CMS_WEB_ENABLED === 'true',

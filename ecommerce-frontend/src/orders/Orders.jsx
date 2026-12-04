@@ -15,7 +15,6 @@ const date=(value)=>new Intl.DateTimeFormat("es-PE",{
 const filters=["q","estado","metodo","desde","hasta"];
 const labels={q:"Pedido o cliente",estado:"Estado",metodo:"Método de pago",desde:"Desde",hasta:"Hasta"};
 const customerStates=["PENDIENTE","PAGADO","PREPARANDO","ENVIADO","LISTO_PARA_RECOJO","ENTREGADO","CANCELADO"];
-const paymentAction={STRIPE_SIMULADO:"Pagar con tarjeta",PAYPAL_SIMULADO:"Pagar con PayPal",YAPE_SIMULADO:"Pagar con Yape"};
 
 function readPaymentMethod(uid,id) {
   try { return sessionStorage.getItem(paymentMethodStorageKey(uid,id)); }
@@ -208,6 +207,7 @@ export function OrderDetail({admin=false}) {
   const [confirm,setConfirm]=useState(null);
   const [changingMethod,setChangingMethod]=useState(false);
   const order=request.data;
+  const selectedMethod=availableMethods.includes(method)?method:availableMethods[0];
 
   useEffect(()=>{
     if(!order?.permitePago)return;
@@ -235,7 +235,7 @@ export function OrderDetail({admin=false}) {
     try {
       let updated;
       if(action==="payment") {
-        const body={metodo:method,aprobado:result==="approved"};
+        const body={metodo:selectedMethod,aprobado:result==="approved"};
         const receipt=await retryKey(apiUser,`payment:${id}`,body);
         updated=await sendOrder(apiUser,`${path}/pagos`,{...body,clave:receipt.key});
         receipt.clear();
@@ -293,15 +293,15 @@ export function OrderDetail({admin=false}) {
             </li>)}</ul>:<p className="order-muted">Aún no hay intentos de pago.</p>}
             {order.permitePago&&availableMethods.length>0&&<form className="order-payment-form" onSubmit={(event)=>{event.preventDefault();void mutate("payment");}}>
               <div className="order-selected-method"><div><span className="order-eyebrow">Medio elegido</span>
-                <strong>{methods[availableMethods.includes(method)?method:availableMethods[0]]}</strong></div>
+                <strong>{methods[selectedMethod]}</strong></div>
                 {canChangeMethod&&!changingMethod&&<button type="button" className="purchase-secondary" onClick={()=>setChangingMethod(true)}>
                   {order.intentos.length?"Cambiar método":"Elegir método"}</button>}</div>
-              {changingMethod&&<><PaymentMethodCards value={availableMethods.includes(method)?method:availableMethods[0]}
+              {changingMethod&&<><PaymentMethodCards value={selectedMethod}
                 onChange={changeMethod} available={availableMethods} disabled={busy}/>
                 <button type="button" className="purchase-secondary" disabled={busy} onClick={()=>setChangingMethod(false)}>
-                  Usar {methods[method]}</button></>}
+                  Usar {methods[selectedMethod]}</button></>}
               <PaymentOutcomeCards value={result} onChange={setResult} disabled={busy} name={`payment-outcome-${order.id}`}/>
-              <button type="submit" className="store-button" disabled={busy}>{busy?"Procesando…":paymentAction[method]??"Continuar al pago"}</button>
+              <button type="submit" className="store-button" disabled={busy}>{busy?"Procesando…":`Simular pago con ${methods[selectedMethod]}`}</button>
               <p className="simulation-note">Entorno de demostración. No se realizará ningún cobro real.</p>
             </form>}
           </section>

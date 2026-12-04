@@ -99,6 +99,8 @@ export default function Checkout() {
   return <div className="store-shell purchase-page order-page checkout-page">
     <header className="purchase-heading checkout-heading"><div><span className="order-eyebrow">UniShop</span><h1>Revisa y paga tu compra</h1>
       <p>El importe se confirma antes de continuar.</p></div><Link to="/carrito">Volver al carrito</Link></header>
+    {options?.habilitado && <p className="simulation-banner"><strong>Compra de demostración</strong>
+      <span>Todos los pagos son simulados. No se solicitarán datos bancarios ni se realizará ningún cobro.</span></p>}
     <ol className="checkout-steps" aria-label="Etapas de compra">
       {checkoutStages.map((stage,index)=>{
         const contactComplete=Boolean(contact.nombre.trim()&&contact.correo.trim()&&contact.telefono.trim());
@@ -152,9 +154,8 @@ export default function Checkout() {
           {field("cupon","Cupón de descuento",{ maxLength:50,autoComplete:"off",placeholder:"Ingresa tu código" })}
         </>}
         <button type="submit" className="store-button" disabled={busy || !cartCount || !options.metodos.length || cartLoading}>
-          {busy ? "Procesando…" : quote ? "Continuar al pago" : "Revisar compra"}
+          {busy ? "Procesando…" : quote ? "Continuar al pago simulado" : "Revisar compra"}
         </button>
-        <p className="simulation-note">Entorno de demostración. No se realizará ningún cobro real.</p>
         <p><Link to="/pedidos">Mis pedidos</Link></p>
       </aside>
     </form>}
